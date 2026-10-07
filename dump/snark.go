@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 
 	"github.com/akakou/zk-ban/circuit"
-	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
@@ -42,13 +41,15 @@ func SignCircuit() ([]byte, []byte, error) {
 	return Prepare(&circuit.SignCircuit{})
 }
 
-func MakeUpdateCircuit(rlSize witness.RevocationListSize) ([]byte, []byte, error) {
+func MakeUpdateCircuit() ([]byte, []byte, error) {
+	return Prepare(&circuit.UpdateCircuit{})
+}
+
+func MakeNonRevocationCircuit(rlSize witness.RevocationListSize) ([]byte, []byte, error) {
 	rl := witness.EmptyRevocationList(rlSize)
 
-	cc, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		UpdateCircuit: circuit.UpdateCircuit{
-			RevocationList: circuit.NewRevocationListAssigned(rl),
-		},
+	cc, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
+		RevocationList: circuit.NewRevocationListAssigned(rl),
 	})
 	if err != nil {
 		return nil, nil, err

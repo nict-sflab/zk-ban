@@ -77,7 +77,7 @@ func DumpSafeKeys(name, protocol string, params *snark.SnarkParams) {
 	dumpKeys(name, protocol, params, true)
 }
 
-func DumpBasicKeys(dumpKey DumpKeys) {
+func DumpBasicKeys(rlSize witness.RevocationListSize, dumpKey DumpKeys) {
 	joinParams, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
 	if err != nil {
 		log.Fatalf("init join snark: %v", err)
@@ -90,6 +90,7 @@ func DumpBasicKeys(dumpKey DumpKeys) {
 
 	dumpKey("", "join", joinParams)
 	dumpKey("", "sign", signParams)
+	DumpNonRevocationKeys("", rlSize, dumpKey)
 }
 
 func DumpMetadata(name string, rlSize witness.RevocationListSize) {
@@ -112,17 +113,23 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 }
 
 func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, dumpKeys DumpKeys) {
-	rl := witness.EmptyRevocationList(rlSize)
-	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		UpdateCircuit: circuit.UpdateCircuit{
-			RevocationList: circuit.NewRevocationListAssigned(rl),
-		},
-	})
+	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 
 	if err != nil {
 		log.Fatalf("write vk metadata: %v", err)
 	}
 
 	dumpKeys(name, "update", params)
+	DumpNonRevocationKeys(name, rlSize, dumpKeys)
 	DumpMetadata(name, rlSize)
+}
+
+func DumpNonRevocationKeys(name string, rlSize witness.RevocationListSize, dumpKeys DumpKeys) {
+	params, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
+		RevocationList: circuit.NewRevocationListAssigned(witness.EmptyRevocationList(rlSize)),
+	})
+	if err != nil {
+		log.Fatalf("init non-revocation snark: %v", err)
+	}
+	dumpKeys(name, "non-revocation", params)
 }

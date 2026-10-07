@@ -17,7 +17,7 @@ func main() {
 	result := make(storage.Result, 0)
 
 	rlSize := witness.MakeUniformRLSizeFromTotal(KAPPA, LAMBDA)
-	storage.BenchUpdate(rlSize, "compare-circuit", "uniform", "compare-storage", result)
+	storage.BenchNonRevocation(rlSize, "compare-circuit", "uniform", "compare-storage", result)
 
 	j, err := json.Marshal(result)
 

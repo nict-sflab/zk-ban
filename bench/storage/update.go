@@ -10,14 +10,14 @@ import (
 	"github.com/akakou/zk-ban/witness"
 )
 
-func BenchUpdate(rlSize witness.RevocationListSize, root, itemName, fileName string, result Result) {
-	test.PrepareUpdateKeyCached(rlSize, fileName)
+func BenchNonRevocation(rlSize witness.RevocationListSize, root, itemName, fileName string, result Result) {
+	test.PrepareKeyIfNotExist(rlSize, fileName)
 
-	cs, err := os.Stat(dump.FileName(fileName, "update", dump.CircuitFileNameFormat, nil))
+	cs, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.CircuitFileNameFormat, nil))
 	test.PanicIfErr(err)
-	pk, err := os.Stat(dump.FileName(fileName, "update", dump.ProverKeyFileNameFormat, nil))
+	pk, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.ProverKeyFileNameFormat, nil))
 	test.PanicIfErr(err)
-	vk, err := os.Stat(dump.FileName(fileName, "update", dump.VerifierKeyFileNameFormat, nil))
+	vk, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.VerifierKeyFileNameFormat, nil))
 	test.PanicIfErr(err)
 
 	StoreSize(itemName, "pk", root, int(pk.Size()), result)

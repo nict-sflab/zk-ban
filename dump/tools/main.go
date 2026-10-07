@@ -8,7 +8,8 @@ import (
 func main() {
 	dump.KeyPath = "../../../zk-ban-system/keys/"
 
-	dump.DumpBasicKeys(dump.DumpUnsafeKeys)
+	rl := witness.MakeGaussianRLSize(12, 12, 4)
+	dump.DumpBasicKeys(rl, dump.DumpUnsafeKeys)
 	// dump.DumpUpdateKeys(260, 540)
 	// dump.DumpUpdateKeys(260, 270)
 	// dump.DumpUpdateKeys(130, 540)
@@ -17,6 +18,5 @@ func main() {
 	// dump.DumpUpdateKeys(130, 135)
 	// dump.DumpUpdateKeys(75, 135)
 	// dump.DumpUpdateKeys(32, 135)
-	rl := witness.MakeGaussianRLSize(12, 12, 4)
 	dump.DumpUpdateKeys("gausse", rl, dump.DumpUnsafeKeys)
 }

@@ -7,22 +7,22 @@ import (
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/test"
-	"github.com/akakou/zk-ban/witness"
 )
 
 func BenchmarkHandleParallel(b *testing.B) {
 	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(0))
-	_, signCircuit, _ := test.PrepareCircuit(witness.EmptyRevocationList([]int{}))
+	rl := test.EmptyUniformRevocationList(30, 30000)
+	_, signCircuit, _, nonRevocationCircuit := test.PrepareCircuit(rl)
 
 	params := test.PrepareParams()
 
-	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), params.GPK, signCircuit.Prover())
+	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
 	test.PanicIfErr(err)
 
-	vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey)
+	vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
 	test.PanicIfErr(err)
 
-	prepared, err := vk.PrecomputeVerify(params.Period, params.GPK)
+	prepared, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
 	test.PanicIfErr(err)
 
 	b.ResetTimer()
@@ -44,12 +44,12 @@ func BenchmarkHandleParallel2(b *testing.B) {
 	name := "throuput"
 	cacheName := "baseline-" + name
 	rl := test.EmptyUniformRevocationList(30, 30000)
-	prover, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName)
+	prover, nonRevocationProver, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName)
 
 	var err error
 
-	updateRequest, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover)
-	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*verifier.VerifyKey)
+	updateRequest, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover, nonRevocationProver)
+	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*verifier.VerifyKey, *verifier.NonRevocationVerifyKey)
 	test.PanicIfErr(err)
 
 	prepared, _ := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)

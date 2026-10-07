@@ -57,7 +57,7 @@ func BenchOneNymScalability(result storage.Result, name string, MakeRLSize func(
 		runtime.GC()
 
 		nymNum := baseNymNum * i * alpha
-		rlSize := witness.MakeUniformRLSizeFromTotal(basePeriodNum, nymNum)
+		rlSize := MakeRLSize(basePeriodNum, nymNum)
 		benchUpdate(nymNum, name, rlSize, result)
 	}
 }
@@ -89,6 +89,5 @@ func BenchOneMaxSessScalability(result storage.Result, name string, MakeRLSize f
 func benchUpdate(v int, root string, rlSize witness.RevocationListSize, result storage.Result) {
 	parent := fmt.Sprintf("%v--%d", root, v)
 	vs := strconv.Itoa(v)
-	test.PrepareUpdateKeyCached(rlSize, parent)
-	storage.BenchUpdate(rlSize, root, vs, parent, result)
+	storage.BenchNonRevocation(rlSize, root, vs, parent, result)
 }

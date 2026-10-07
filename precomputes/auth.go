@@ -1,6 +1,8 @@
 package precomputes
 
 import (
+	"errors"
+
 	gnarkprecomputes "github.com/akakou/gnark-precomputes"
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/circuit"
@@ -34,21 +36,32 @@ type PreparedAuthVerifyingKey[
 	Proof any,
 ] struct {
 	gnarkprecomputes.PreparedVerifyingKey[Vector, G1Jac, Proof]
+	nonRevocationKey preparedNonRevocationKey[Vector, G1Jac, Proof]
 }
 
-func NewAuthVerificationKeyBLS12381(gk groth16.VerifyingKey) (*PreparedAuthVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof], error) {
+func NewAuthVerificationKeyBLS12381(gk, nonRevocationKey groth16.VerifyingKey) (*PreparedAuthVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof], error) {
 	vk, err := gnarkprecomputes.FromBLS12381GnarkKey(gk, &AuthCircuit{})
 	if err != nil {
 		return nil, err
 	}
 
-	return &PreparedAuthVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{vk}, nil
+	nr, err := gnarkprecomputes.FromBLS12381GnarkKey(nonRevocationKey, &NonRevocationCircuit{})
+	if err != nil {
+		return nil, err
+	}
+	return &PreparedAuthVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{
+		PreparedVerifyingKey: vk,
+		nonRevocationKey:     preparedNonRevocationKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{nr},
+	}, nil
 }
 
+// PrecomputeVerify binds the prepared inputs to the period, revocation list, and
+// group public key. Recompute them whenever any of these inputs changes.
 func (vk *PreparedAuthVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVerify(
 	period int64,
+	rl zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
-) (*G1Jac, error) {
+) (*PreparedInputs[G1Jac], error) {
 	pubWit, err := newPublicPrecomputationAuthCircuitWitness(period, gpk)
 	if err != nil {
 		return nil, err
@@ -59,21 +72,30 @@ func (vk *PreparedAuthVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVerify(
 		return nil, err
 	}
 
-	return &prepare, nil
+	nr, err := vk.nonRevocationKey.prepare(period, circuit.NymBinding, rl)
+	if err != nil {
+		return nil, err
+	}
+	return &PreparedInputs[G1Jac]{Protocol: prepare, NonRevocation: nr}, nil
 }
 
 func (vk *PreparedAuthVerifyingKey[Vector, G1Jac, Proof]) VerifyPrepared(
-	prepare G1Jac,
+	prepare PreparedInputs[G1Jac],
 	message *primitives.BigInt,
 	authRequest *zkban.Signature,
 ) error {
+	if authRequest.Proof == nil || authRequest.NonRevocationProof == nil {
+		return errors.New("signature requires authentication and non-revocation proofs")
+	}
 	pubWit, err := newPublicPreparedAuthCircuitWitness(message, authRequest.Commit)
 	if err != nil {
 		return err
 	}
 
-	err = vk.PreparedVerifyingKey.VerifyPrepared(authRequest.Proof, pubWit, prepare)
-	return err
+	if err = vk.PreparedVerifyingKey.VerifyPrepared(authRequest.Proof, pubWit, prepare.Protocol); err != nil {
+		return err
+	}
+	return vk.nonRevocationKey.verify(prepare.NonRevocation, authRequest.NonRevocationProof, authRequest.Commit.Nym)
 }
 
 func newPublicPrecomputationAuthCircuitWitness(

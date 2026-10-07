@@ -34,23 +34,32 @@ type PreparedUpdateRequestVerifyingKey[
 	Proof any,
 ] struct {
 	gnarkprecomputes.PreparedVerifyingKey[Vector, G1Jac, Proof]
+	nonRevocationKey preparedNonRevocationKey[Vector, G1Jac, Proof]
 }
 
-func NewUpdateVerificationKeyBLS12381(gk groth16.VerifyingKey) (*PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof], error) {
+func NewUpdateVerificationKeyBLS12381(gk, nonRevocationKey groth16.VerifyingKey) (*PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof], error) {
 	vk, err := gnarkprecomputes.FromBLS12381GnarkKey(gk, &UpdateCircuit{})
 	if err != nil {
 		return nil, err
 	}
 
-	return &PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{vk}, nil
+	nr, err := gnarkprecomputes.FromBLS12381GnarkKey(nonRevocationKey, &NonRevocationCircuit{})
+	if err != nil {
+		return nil, err
+	}
+	return &PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{
+		PreparedVerifyingKey: vk,
+		nonRevocationKey:     preparedNonRevocationKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{nr},
+	}, nil
 }
 
+// PrecomputeVerify must be called again when the periods, list, or group key change.
 func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVerify(
 	next, current int64,
 	rl zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
-) (*G1Jac, error) {
-	pubWit, err := newPublicPrecomputationUpdateCircuitWitness(next, current, rl, gpk)
+) (*PreparedInputs[G1Jac], error) {
+	pubWit, err := newPublicPrecomputationUpdateCircuitWitness(next, current, gpk)
 	if err != nil {
 		return nil, err
 	}
@@ -60,11 +69,15 @@ func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVer
 		return nil, err
 	}
 
-	return &prepare, nil
+	nr, err := vk.nonRevocationKey.prepare(current, circuit.TicketBinding, rl)
+	if err != nil {
+		return nil, err
+	}
+	return &PreparedInputs[G1Jac]{Protocol: prepare, NonRevocation: nr}, nil
 }
 
 func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) VerifyPrepared(
-	prepare G1Jac,
+	prepare PreparedInputs[G1Jac],
 	updateRequest *zkban.UpdateRequest,
 	nextPeriod,
 	lastPeriod int64,
@@ -74,14 +87,15 @@ func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) VerifyPrepare
 		return err
 	}
 
-	err = vk.PreparedVerifyingKey.VerifyPrepared(updateRequest.Proof, pubWit, prepare)
-	return err
+	if err = vk.PreparedVerifyingKey.VerifyPrepared(updateRequest.Proof, pubWit, prepare.Protocol); err != nil {
+		return err
+	}
+	return vk.nonRevocationKey.verify(prepare.NonRevocation, updateRequest.NonRevocationProof, updateRequest.UpdateTicket.Number)
 }
 
 func newPublicPrecomputationUpdateCircuitWitness(
 	nextPeriod int64,
 	currentPeriod int64,
-	revocationList zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
 	wit, err := circuit.NewUpdateCircuitWitness(nextPeriod,
@@ -95,7 +109,7 @@ func newPublicPrecomputationUpdateCircuitWitness(
 				Signature: make([]byte, 32),
 			},
 			Period: currentPeriod,
-		}, revocationList, gpk)
+		}, gpk)
 
 	if err != nil {
 		return nil, err
@@ -118,7 +132,7 @@ func newPublicPreparedUpdateCircuitWitness(
 			Signature: make([]byte, 32),
 		},
 		Period: lastPeriod,
-	}, zkbanw.EmptyRevocationList([]int{}), &zkbanw.GroupPublicKey{
+	}, &zkbanw.GroupPublicKey{
 		PublicKey: &eddsa.PublicKey{
 			A: twistededwards.NewPointAffine([4]uint64{}, [4]uint64{}),
 		},

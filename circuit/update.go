@@ -15,7 +15,6 @@ type UpdateCircuit struct {
 	CurrentInfo    PublicKeyAuthInfo
 	NextInfo       PublicKeyAuthInfo
 	GroupPublicKey eddsa.PublicKey `gnark:",public"`
-	RevocationList RevocationList
 }
 
 func (circuit *UpdateCircuit) Define(api frontend.API) error {
@@ -34,11 +33,6 @@ func (circuit *UpdateCircuit) Define(api frontend.API) error {
 		return err
 	}
 
-	err = circuit.RevocationList.CheckRevocation(circuit.UserSecretKey, api)
-	if err != nil {
-		return err
-	}
-	
 	return nil
 }
 
@@ -47,7 +41,6 @@ func NewUpdateCircuitWitness(
 	nextPublicKey *zkbanw.UserPublicKey,
 	ticket *zkbanw.OneTimeTicket,
 	signer *zkbanw.Signer,
-	revocationList zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
 	assign := &UpdateCircuit{
@@ -65,22 +58,6 @@ func NewUpdateCircuitWitness(
 	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
 	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
 
-	rl := RevocationList{}
-
-	for _, rps := range revocationList {
-		nyms := []frontend.Variable{}
-		for _, nym := range rps.Nyms {
-			nyms = append(nyms, nym.Int)
-		}
-
-		rl = append(rl, RevokedNymsPerPeriod{
-			Nyms:   nyms,
-			Period: rps.Period.Int,
-		})
-	}
-
-	assign.RevocationList = rl
-
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }
 
@@ -89,7 +66,6 @@ func NewPublicUpdateCircuitWitness(
 	nextPublicKey *zkbanw.UserPublicKey,
 	updateTicket *zkbanw.OneTimeTicket,
 	lastPeriod int64,
-	revocationList zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
 	wit, err := NewUpdateCircuitWitness(nextPeriod, nextPublicKey, updateTicket, &zkbanw.Signer{
@@ -100,7 +76,7 @@ func NewPublicUpdateCircuitWitness(
 			Signature: make([]byte, 32),
 		},
 		Period: lastPeriod,
-	}, revocationList, gpk)
+	}, gpk)
 
 	if err != nil {
 		return nil, err

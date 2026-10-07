@@ -8,7 +8,7 @@ import (
 func BenchmarkCompare(b usefulbench.Benchmarker) {
 	params := test.PrepareParams()
 
-	baseNym := 1024*32
+	baseNym := 1024 * 32
 	basePeriod := 30
 
 	ub, ok := b.(*usefulbench.UsefulBenchmaker)
@@ -19,6 +19,14 @@ func BenchmarkCompare(b usefulbench.Benchmarker) {
 	}
 
 	benchmarkBaseline(&params, b)
+	benchmarkBasicUpdate(&params, b)
 	rlU := test.EmptyUniformRevocationList(basePeriod, baseNym)
-	benchmarkBasicUpdate(rlU, "compare", &params, b)
+	benchmarkNonRevocation(&params, rlU, b, "baseline", "-compare-uniform")
+	if OnlyUniform {
+		return
+	}
+	rlP := test.EmptyProportionalRevocationList(basePeriod, baseNym)
+	benchmarkNonRevocation(&params, rlP, b, "baseline", "-compare-proportional")
+	rlG := test.EmptyGaussianRevocationList(basePeriod, baseNym)
+	benchmarkNonRevocation(&params, rlG, b, "baseline", "-compare-gaussian")
 }

@@ -4,12 +4,9 @@ import (
 	"fmt"
 	"runtime"
 
-	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/latency/utils/usefulbench"
 	"github.com/akakou/zk-ban/circuit"
-	"github.com/akakou/zk-ban/load"
-	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/test"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	// 	groth16_bls12381 "github.com/consensys/gnark/backend/groth16/bls12-381"
@@ -68,7 +65,7 @@ func BenchmarkOneNymScalability(b usefulbench.Benchmarker, name string, EmptyRev
 
 		nymNum := baseNymNum * i * alpha
 		rl := EmptyRevocationList(basePeriodNum, nymNum)
-		benchmarkUpdate(nymNum, rl, name, b)
+		benchmarkNonRevocationScale(nymNum, rl, name, b)
 	}
 
 }
@@ -91,7 +88,7 @@ func BenchOnePeriodScalability(b usefulbench.Benchmarker, name string, EmptyRevo
 
 		periodNum := basePeriodNum * i * beta
 		rl := EmptyRevocationList(periodNum, baseNymNum)
-		benchmarkUpdate(periodNum, rl, name, b)
+		benchmarkNonRevocationScale(periodNum, rl, name, b)
 	}
 
 }
@@ -116,73 +113,12 @@ func BenchOneMaxSessScalability(b usefulbench.Benchmarker, name string, EmptyRev
 		circuit.MaxSession = sessNum
 
 		rl := EmptyRevocationList(basePeriodNum, baseNymNum)
-		benchmarkUpdate(sessNum, rl, name, b)
+		benchmarkNonRevocationScale(sessNum, rl, name, b)
 	}
 
 }
 
-func benchmarkUpdate(param int, rl zkbanw.RevocationList, name string, b usefulbench.Benchmarker) {
+func benchmarkNonRevocationScale(param int, rl zkbanw.RevocationList, name string, b usefulbench.Benchmarker) {
 	params := test.PrepareParams()
-
-	var err error
-
-	parent := fmt.Sprintf("%s--%v", name, param)
-	prover, veirifer := test.PrepareUpdateKeyCached(rl.Sizes(), parent)
-
-	if NoParallel {
-		runtime.GOMAXPROCS(1)
-	}
-
-	defer func() {
-		if NoParallel {
-			runtime.GOMAXPROCS(runtime.NumCPU())
-		}
-	}()
-
-	b.Run("load-prove-"+parent, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := load.LoadUserKey(parent, "update")
-			test.PanicIfErr(err)
-		}
-	})
-
-	b.Run("prove-"+parent, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover)
-			test.PanicIfErr(err)
-		}
-	})
-	proof, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover)
-	test.PanicIfErr(err)
-
-	if SkipVerify {
-		return
-	}
-
-	b.Run("load-verify-"+parent, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := load.LoadGroupManagerUpdateKey(parent)
-			test.PanicIfErr(err)
-		}
-	})
-
-	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*veirifer.VerifyKey)
-	test.PanicIfErr(err)
-
-	b.Run("precomputes-"+parent, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
-			test.PanicIfErr(err)
-		}
-	})
-
-	prepare, _ := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
-
-	b.Run("verify-"+parent, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			err = vk.VerifyPrepared(*prepare, proof, params.NextPeriod, params.Period)
-			test.PanicIfErr(err)
-		}
-	})
-
+	benchmarkNonRevocation(&params, rl, b, name, fmt.Sprintf("-%d", param))
 }

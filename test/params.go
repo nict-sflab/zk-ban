@@ -43,7 +43,7 @@ func (params *TestParams) Signer() *witness.Signer {
 	return &signer
 }
 
-func PrepareCircuit(rl witness.RevocationList) (*snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams) {
+func PrepareCircuit(rl witness.RevocationList) (*snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams) {
 	var err error
 	var joinSnark *snark.SnarkParams = nil
 	var signSnark *snark.SnarkParams = nil
@@ -54,15 +54,14 @@ func PrepareCircuit(rl witness.RevocationList) (*snark.SnarkParams, *snark.Snark
 	signSnark, err = snark.InitSNARK(&circuit.SignCircuit{})
 	PanicIfErr(err)
 
-	witnessRL := circuit.NewRevocationListAssigned(rl)
-
-	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		circuit.UpdateCircuit{
-			RevocationList: witnessRL,
-		},
+	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
+	PanicIfErr(err)
+	nonRevocationSnark, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
+		RevocationList: circuit.NewRevocationListAssigned(rl),
 	})
+	PanicIfErr(err)
 
-	return joinSnark, signSnark, updateSnark
+	return joinSnark, signSnark, updateSnark, nonRevocationSnark
 }
 
 type fileReader struct{}
@@ -71,19 +70,20 @@ func (*fileReader) ReadFile(name string) ([]byte, error) {
 	return os.ReadFile(name)
 }
 
-func PrepareUpdateKey(rlSize witness.RevocationListSize, _ string) (*snark.SnarkProver, *snark.SizedSnarkVerifier) {
+func PrepareUpdateKey(rlSize witness.RevocationListSize, _ string) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
 	rl := circuit.NewRevocationListAssigned(witness.EmptyRevocationList(rlSize))
-	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		circuit.UpdateCircuit{
-			RevocationList: rl,
-		},
+	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
+	PanicIfErr(err)
+	nonRevocationSnark, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
+		RevocationList: rl,
 	})
 
 	PanicIfErr(err)
 
-	return updateSnark.Prover(), &snark.SizedSnarkVerifier{
-		RLSize:    rlSize,
-		VerifyKey: &updateSnark.VerifyKey,
+	return updateSnark.Prover(), nonRevocationSnark.Prover(), &snark.SizedSnarkVerifier{
+		RLSize:                 rlSize,
+		VerifyKey:              &updateSnark.VerifyKey,
+		NonRevocationVerifyKey: &nonRevocationSnark.VerifyKey,
 	}
 }
 
@@ -94,7 +94,8 @@ func PrepareKeyIfNotExist(rlSize witness.RevocationListSize, name string) {
 
 	fmt.Printf("search key at %s\n", metadataFileName)
 	_, err := os.Stat(metadataFileName)
-	if err != nil {
+	_, nonRevocationErr := os.Stat(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil))
+	if err != nil || nonRevocationErr != nil {
 		fmt.Println("compile")
 		dump.DumpUpdateKeys(name, rlSize, dump.DumpUnsafeKeys)
 	} else {
@@ -103,17 +104,19 @@ func PrepareKeyIfNotExist(rlSize witness.RevocationListSize, name string) {
 
 }
 
-func PrepareUpdateKeyCached(rlSize witness.RevocationListSize, name string) (*snark.SnarkProver, *snark.SizedSnarkVerifier) {
+func PrepareUpdateKeyCached(rlSize witness.RevocationListSize, name string) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
 	dump.KeyPath = TestKeyPath
 	PrepareKeyIfNotExist(rlSize, name)
 
 	pk, err := load.LoadUserKey(name, "update")
 	PanicIfErr(err)
+	nr, err := load.LoadUserKey(name, "non-revocation")
+	PanicIfErr(err)
 
 	vk, err := load.LoadGroupManagerUpdateKey(name)
 	PanicIfErr(err)
 
-	return pk, vk
+	return pk, nr, vk
 }
 
 func PrepareParams() TestParams {
