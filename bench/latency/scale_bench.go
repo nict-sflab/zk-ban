@@ -24,7 +24,7 @@ var max = 10
 
 var baseSessNum = 5
 var basePeriodNum = 30
-var baseNymNum = 30000
+var baseNymNum = 32768
 
 func logIfUsefulBenchInScaleBench(b usefulbench.Benchmarker) {
 	ub, ok := b.(*usefulbench.UsefulBenchmaker)

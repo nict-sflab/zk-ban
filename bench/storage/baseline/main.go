@@ -14,7 +14,7 @@ import (
 )
 
 const KAPPA = 30
-const LAMBDA = 30000
+const LAMBDA = 32768
 
 func main() {
 	params := test.PrepareParams()

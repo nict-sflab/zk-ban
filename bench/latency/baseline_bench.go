@@ -18,7 +18,7 @@ import (
 	"github.com/consensys/gnark/backend/groth16"
 )
 
-var BaseSubRevocation = 30000
+var BaseSubRevocation = 32768
 var BasePeriods = 30
 
 var Name = ""
