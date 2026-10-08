@@ -33,8 +33,7 @@ func NewRevocationListAssigned(revocationList witness.RevocationList) Revocation
 func (revocationList RevocationList) CheckRevocation(usk frontend.Variable, api frontend.API) error {
 	for _, revokedPerPeriod := range revocationList {
 		for counter := range MaxSession {
-			sessionTag := SessionTag(api, revokedPerPeriod.Period, counter)
-			nym, err := snark.CircuitHash(api, sessionTag, usk)
+			nym, err := snark.CircuitHash(api, revokedPerPeriod.Period, counter, usk)
 			if err != nil {
 				return err
 			}

@@ -29,9 +29,9 @@ type preparedNonRevocationKey[Vector, G1Jac, Proof any] struct {
 	gnarkprecomputes.PreparedVerifyingKey[Vector, G1Jac, Proof]
 }
 
-func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(period int64, bindingType int, rl zkbanw.RevocationList) (G1Jac, error) {
+func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(rl zkbanw.RevocationList) (G1Jac, error) {
 	var zero G1Jac
-	wit, err := circuit.NewPublicNonRevocationWitness(primitives.NewBigInt(0), period, bindingType, rl)
+	wit, err := circuit.NewPublicNonRevocationWitness(primitives.NewBigInt(0), rl)
 	if err != nil {
 		return zero, err
 	}
@@ -39,8 +39,8 @@ func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(period int64, 
 }
 
 func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) verify(prepare G1Jac, proof groth16.Proof, binding *primitives.BigInt) error {
-	// Only Binding varies per request. Period, type and the list are precomputed.
-	wit, err := circuit.NewPublicNonRevocationWitness(binding, 0, circuit.NymBinding, nil)
+	// Only the hash varies per request; the list is precomputed.
+	wit, err := circuit.NewPublicNonRevocationWitness(binding, nil)
 	if err != nil {
 		return err
 	}

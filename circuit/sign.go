@@ -24,13 +24,6 @@ type SignCircuit struct {
 	GroupPublicKey eddsa.PublicKey   `gnark:",public"`
 }
 
-func SessionTag(api frontend.API, period, counter frontend.Variable) frontend.Variable {
-	periodBits := api.ToBinary(period, 64)
-	counterBits := api.ToBinary(counter, 64)
-
-	return api.FromBinary(append(counterBits, periodBits...)...)
-}
-
 func (circuit *SignCircuit) Define(api frontend.API) error {
 	err := authCredential(
 		api,
@@ -48,9 +41,7 @@ func (circuit *SignCircuit) Define(api frontend.API) error {
 		return err
 	}
 
-	sessionTag := SessionTag(api, circuit.Period, circuit.Counter)
-
-	nym, err := snark.CircuitHash(api, sessionTag, circuit.UserSecretKey)
+	nym, err := snark.CircuitHash(api, circuit.Period, circuit.Counter, circuit.UserSecretKey)
 	if err != nil {
 		return err
 	}

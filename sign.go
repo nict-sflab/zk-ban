@@ -15,10 +15,9 @@ type Signature struct {
 }
 
 func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover, nonRevocationProver *snark.SnarkProver) (*Signature, error) {
-	sessionTag := signer.SessionTag(counter)
 	r := primitives.RandBigInt()
 
-	comm, err := signer.CommitSign(m, r, sessionTag)
+	comm, err := signer.CommitSign(m, r, counter)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +32,7 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 		return nil, err
 	}
 
-	nonRevocationProof, err := ProveNonRevocation(comm.Nym, signer.Period, counter, circuit.NymBinding, signer.UserSecretKey, rl, nonRevocationProver)
+	nonRevocationProof, err := ProveNonRevocation(comm.Nym, signer.Period, counter, signer.UserSecretKey, rl, nonRevocationProver)
 	if err != nil {
 		return nil, err
 	}
@@ -54,5 +53,5 @@ func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw
 	if err = groth16.Verify(signature.Proof, verifyKey, pubWit); err != nil {
 		return err
 	}
-	return VerifyNonRevocation(signature.NonRevocationProof, signature.Commit.Nym, period, circuit.NymBinding, rl, nonRevocationVerifyKey)
+	return VerifyNonRevocation(signature.NonRevocationProof, signature.Commit.Nym, rl, nonRevocationVerifyKey)
 }

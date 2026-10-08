@@ -12,21 +12,21 @@ import (
 
 // ProveNonRevocation creates the separate proof attached to a signature or update.
 // It can also refresh that proof after a revocation list change.
-func ProveNonRevocation(binding *primitives.BigInt, period, counter int64, bindingType int, usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.SnarkProver) (groth16.Proof, error) {
-	wit, err := circuit.NewNonRevocationWitness(binding, period, counter, bindingType, usk, rl)
+func ProveNonRevocation(hash *primitives.BigInt, period, tag int64, usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.SnarkProver) (groth16.Proof, error) {
+	wit, err := circuit.NewNonRevocationWitness(hash, period, tag, usk, rl)
 	if err != nil {
 		return nil, err
 	}
 	return groth16.Prove(prover.ConstraintSystem, prover.ProveKey, wit)
 }
 
-// VerifyNonRevocation binds the proof to the identifier from the primary proof
-// and the verifier's trusted period, binding type, and current revocation list.
-func VerifyNonRevocation(proof groth16.Proof, binding *primitives.BigInt, period int64, bindingType int, rl zkbanw.RevocationList, verifyKey groth16.VerifyingKey) error {
+// VerifyNonRevocation binds the proof to the hash authenticated by the primary
+// proof and the verifier's current revocation list.
+func VerifyNonRevocation(proof groth16.Proof, hash *primitives.BigInt, rl zkbanw.RevocationList, verifyKey groth16.VerifyingKey) error {
 	if proof == nil {
 		return errors.New("missing non-revocation proof")
 	}
-	wit, err := circuit.NewPublicNonRevocationWitness(binding, period, bindingType, rl)
+	wit, err := circuit.NewPublicNonRevocationWitness(hash, rl)
 	if err != nil {
 		return err
 	}

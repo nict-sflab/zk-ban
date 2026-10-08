@@ -98,7 +98,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	b.Run("baseline--auth-prove", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			r := primitives.RandBigInt()
-			commit, err := signer.CommitSign(params.M, r, signer.SessionTag(params.CNT))
+			commit, err := signer.CommitSign(params.M, r, params.CNT)
 			test.PanicIfErr(err)
 			wit, err := circuit.NewSignWitness(params.M, r, params.CNT, commit, signer, params.GPK)
 			test.PanicIfErr(err)
@@ -118,7 +118,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	})
 
 	r := primitives.RandBigInt()
-	commit, err := signer.CommitSign(params.M, r, signer.SessionTag(params.CNT))
+	commit, err := signer.CommitSign(params.M, r, params.CNT)
 	test.PanicIfErr(err)
 	wit, err := circuit.NewSignWitness(params.M, r, params.CNT, commit, signer, params.GPK)
 	test.PanicIfErr(err)
@@ -252,15 +252,15 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 	vk, err := gnarkprecomputes.FromBLS12381GnarkKey(*verifier.NonRevocationVerifyKey, &precomputes.NonRevocationCircuit{})
 	test.PanicIfErr(err)
 	signer := params.Signer()
-	for bindingType, label := range []string{"nym", "ticket"} {
-		counter := params.CNT
+	for _, label := range []string{"nym", "ticket"} {
+		hashTag := params.CNT
 		var binding *primitives.BigInt
-		if bindingType == circuit.NymBinding {
-			commit, err := signer.CommitSign(params.M, primitives.NewBigInt(0), signer.SessionTag(counter))
+		if label == "nym" {
+			commit, err := signer.CommitSign(params.M, primitives.NewBigInt(0), hashTag)
 			test.PanicIfErr(err)
 			binding = commit.Nym
 		} else {
-			counter = 0
+			hashTag = zkbanw.ONE_TIME_TICKET
 			ticket, err := params.USK.OneTimeTicket(params.Period)
 			test.PanicIfErr(err)
 			binding = ticket.Number
@@ -268,7 +268,7 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 		proofTag := tag + "-" + label
 		b.Run(proofTag+"-prove"+suffix, func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := zkban.ProveNonRevocation(binding, params.Period, counter, bindingType, params.USK, rl, prover)
+				_, err := zkban.ProveNonRevocation(binding, params.Period, hashTag, params.USK, rl, prover)
 				test.PanicIfErr(err)
 			}
 		})
@@ -276,26 +276,26 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 			continue
 		}
 
-		proof, err := zkban.ProveNonRevocation(binding, params.Period, counter, bindingType, params.USK, rl, prover)
+		proof, err := zkban.ProveNonRevocation(binding, params.Period, hashTag, params.USK, rl, prover)
 		test.PanicIfErr(err)
 
 		b.Run(proofTag+"-precomputes"+suffix, func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				wit, err := circuit.NewPublicNonRevocationWitness(binding, params.Period, bindingType, rl)
+				wit, err := circuit.NewPublicNonRevocationWitness(binding, rl)
 				test.PanicIfErr(err)
 				_, err = vk.PreparePublicInputs(wit)
 				test.PanicIfErr(err)
 			}
 		})
 
-		pubWit, err := circuit.NewPublicNonRevocationWitness(binding, params.Period, bindingType, rl)
+		pubWit, err := circuit.NewPublicNonRevocationWitness(binding, rl)
 		test.PanicIfErr(err)
 		prepared, err := vk.PreparePublicInputs(pubWit)
 		test.PanicIfErr(err)
 		b.Run(proofTag+"-verify"+suffix, func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				// The period, binding type, and list have already been precomputed.
-				wit, err := circuit.NewPublicNonRevocationWitness(binding, 0, circuit.NymBinding, nil)
+				// The revocation list has already been precomputed.
+				wit, err := circuit.NewPublicNonRevocationWitness(binding, nil)
 				test.PanicIfErr(err)
 				test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
 			}

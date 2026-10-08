@@ -35,7 +35,7 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 		return nil, err
 	}
 
-	nonRevocationProof, err := ProveNonRevocation(ticket.Number, signer.Period, 0, circuit.TicketBinding, signer.UserSecretKey, rl, nonRevocationProver)
+	nonRevocationProof, err := ProveNonRevocation(ticket.Number, signer.Period, circuit.ONE_TIME_TICKET, signer.UserSecretKey, rl, nonRevocationProver)
 	if err != nil {
 		return nil, err
 	}
@@ -58,5 +58,5 @@ func (request *UpdateRequest) Verify(nextPeriod int64, lastPeriod int64, rl zkba
 	if err = groth16.Verify(request.Proof, verifyKey, pubWit); err != nil {
 		return err
 	}
-	return VerifyNonRevocation(request.NonRevocationProof, request.UpdateTicket.Number, lastPeriod, circuit.TicketBinding, rl, nonRevocationVerifyKey)
+	return VerifyNonRevocation(request.NonRevocationProof, request.UpdateTicket.Number, rl, nonRevocationVerifyKey)
 }

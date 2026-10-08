@@ -69,7 +69,7 @@ func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVer
 		return nil, err
 	}
 
-	nr, err := vk.nonRevocationKey.prepare(current, circuit.TicketBinding, rl)
+	nr, err := vk.nonRevocationKey.prepare(rl)
 	if err != nil {
 		return nil, err
 	}
