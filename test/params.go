@@ -152,16 +152,25 @@ func PrepareParams() TestParams {
 	}
 }
 
-var InitBigInt = witness.MimcInitBigInt
+func EmptyRevokedNyms(rlSize witness.RevocationListSize) [][]*primitives.BigInt {
+	periodCount := len(rlSize)
+	nyms := make([][]*primitives.BigInt, periodCount)
+	for i, count := range rlSize {
+		nyms[i] = make([]*primitives.BigInt, count)
+		for j := range nyms[i] {
+			nym := int64(j + 1)
+			nyms[i][j] = primitives.NewBigInt(nym)
+		}
+	}
+	return nyms
+}
 
 func EmptyUniformRevocationList(periodSize, nymNum int) witness.RevocationList {
-	witness.InitBigInt = InitBigInt
 	rlSize := witness.MakeUniformRLSizeFromTotal(periodSize, nymNum)
 	return witness.EmptyRevocationList(rlSize)
 }
 
 func EmptyProportionalRevocationList(periodSize, nymNum int) witness.RevocationList {
-	witness.InitBigInt = InitBigInt
 	rlSize := witness.MakeProportionalRLSizeFromTotal(periodSize, nymNum)
 
 	return witness.EmptyRevocationList(rlSize)
@@ -170,14 +179,12 @@ func EmptyProportionalRevocationList(periodSize, nymNum int) witness.RevocationL
 const GaussianStandarDeviationDiv = 4
 
 func EmptyGaussianRevocationListSize(periodSize, nymNum int) witness.RevocationListSize {
-	witness.InitBigInt = InitBigInt
 	sd := float64(periodSize) / GaussianStandarDeviationDiv
 	rlSize := witness.MakeGaussianRLSizeFromTotal(periodSize, nymNum, sd)
 	return rlSize
 }
 
 func EmptyGaussianRevocationList(periodSize, nymNum int) witness.RevocationList {
-	witness.InitBigInt = InitBigInt
 	rlSize := EmptyGaussianRevocationListSize(periodSize, nymNum)
 	return witness.EmptyRevocationList(rlSize)
 }

@@ -9,10 +9,13 @@ import (
 	"github.com/akakou/zk-ban/snark"
 )
 
-type RevocationList []RevokedNymsPerPeriod
+type RevocationList struct {
+	Version uint64
+	Entries []RevokedNymsPerPeriod
+}
 type RevokedNymsPerPeriod struct {
-	Period *primitives.BigInt
-	Nyms   []*primitives.BigInt
+	Period       *primitives.BigInt
+	Accumulators []Accumulator
 }
 
 func (rl RevocationList) Size() int {
@@ -23,8 +26,10 @@ func (rl RevocationList) Size() int {
 
 func (rl RevocationList) Sizes() RevocationListSize {
 	result := RevocationListSize{}
-	for _, r := range rl {
-		result = append(result, len(r.Nyms))
+	for _, r := range rl.Entries {
+		accumulatorCount := len(r.Accumulators)
+		nymCount := max(accumulatorCount-1, 0)
+		result = append(result, nymCount)
 	}
 
 	return result
@@ -41,8 +46,6 @@ func (rl RevocationListSize) Size() int {
 	return sum
 }
 
-var InitBigInt = ZeroInitBigInt
-var ZeroInitBigInt = func() *primitives.BigInt { return primitives.NewBigInt(0) }
 var MimcInitBigInt = func() *primitives.BigInt {
 	n, err := snark.CommitHash(big.NewInt(202506252))
 	if err != nil {
@@ -169,19 +172,14 @@ func EmptyRevocationList(rlSize RevocationListSize) RevocationList {
 	rl := RevocationList{}
 
 	for _, nymPerPeriod := range rlSize {
-		nyms := []*primitives.BigInt{}
-
-		for range nymPerPeriod {
-			n := InitBigInt()
-			nyms = append(nyms, n)
+		accumulatorCount := nymPerPeriod + 1
+		accumulators := make([]Accumulator, accumulatorCount)
+		period := primitives.NewBigInt(0)
+		entry := RevokedNymsPerPeriod{
+			Period:       period,
+			Accumulators: accumulators,
 		}
-
-		// Period is encoded in 64 bits in the circuit; default to 0 for empty entries.
-		n := primitives.NewBigInt(0)
-		rl = append(rl, RevokedNymsPerPeriod{
-			Nyms:   nyms,
-			Period: n,
-		})
+		rl.Entries = append(rl.Entries, entry)
 	}
 
 	return rl

@@ -9,8 +9,9 @@ import (
 func Hash(h gnarkhash.Hash) func(data ...*big.Int) (*big.Int, error) {
 	return func(data ...*big.Int) (*big.Int, error) {
 		hasher := h.New()
+		block := make([]byte, hasher.BlockSize())
 		for _, d := range data {
-			_, err := hasher.Write(d.Bytes())
+			_, err := hasher.Write(d.FillBytes(block))
 			if err != nil {
 				return nil, err
 			}

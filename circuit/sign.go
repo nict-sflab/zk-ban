@@ -14,7 +14,6 @@ var MaxSession = 5
 
 type SignCircuit struct {
 	UserSecretKey  frontend.Variable `gnark:",secret"`
-	Credential     eddsa.Signature   `gnark:",secret"`
 	Random         frontend.Variable `gnark:",secret"`
 	Counter        frontend.Variable `gnark:",secret"`
 	Nym            frontend.Variable `gnark:",public"`
@@ -25,17 +24,6 @@ type SignCircuit struct {
 }
 
 func (circuit *SignCircuit) Define(api frontend.API) error {
-	err := authCredential(
-		api,
-		circuit.UserSecretKey,
-		circuit.Credential,
-		circuit.Period,
-		circuit.GroupPublicKey)
-
-	if err != nil {
-		return err
-	}
-
 	signature, err := snark.CircuitHash(api, circuit.Message, circuit.Random, circuit.UserSecretKey)
 	if err != nil {
 		return err
@@ -66,7 +54,6 @@ func NewSignWitness(m, r *primitives.BigInt, counter int64, commit *zkbanw.SignC
 	}
 
 	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
-	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
 
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }

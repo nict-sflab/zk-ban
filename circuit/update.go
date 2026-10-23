@@ -23,11 +23,6 @@ func (circuit *UpdateCircuit) Define(api frontend.API) error {
 		return err
 	}
 
-	err = authPubKey(api, circuit.CurrentInfo, circuit.UserSecretKey, ONE_TIME_TICKET)
-	if err != nil {
-		return err
-	}
-
 	err = authPubKey(api, circuit.NextInfo, circuit.UserSecretKey, PUBLIC_KEY)
 	if err != nil {
 		return err

@@ -16,6 +16,11 @@ func BenchmarkHandleParallel(b *testing.B) {
 
 	params := test.PrepareParams()
 
+	rlSize := rl.Sizes()
+	nyms := test.EmptyRevokedNyms(rlSize)
+	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
+	test.PanicIfErr(err)
+
 	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
 	test.PanicIfErr(err)
 
@@ -46,7 +51,10 @@ func BenchmarkHandleParallel2(b *testing.B) {
 	rl := test.EmptyUniformRevocationList(30, 30000)
 	prover, nonRevocationProver, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName)
 
-	var err error
+	rlSize := rl.Sizes()
+	nyms := test.EmptyRevokedNyms(rlSize)
+	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
+	test.PanicIfErr(err)
 
 	updateRequest, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover, nonRevocationProver)
 	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*verifier.VerifyKey, *verifier.NonRevocationVerifyKey)

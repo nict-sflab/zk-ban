@@ -32,7 +32,7 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 		return nil, err
 	}
 
-	nonRevocationProof, err := ProveNonRevocation(comm.Nym, signer.Period, counter, signer.UserSecretKey, rl, nonRevocationProver)
+	nonRevocationProof, err := ProveNonRevocation(comm.Nym, counter, signer, rl, gpk, nonRevocationProver)
 	if err != nil {
 		return nil, err
 	}
@@ -53,5 +53,5 @@ func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw
 	if err = groth16.Verify(signature.Proof, verifyKey, pubWit); err != nil {
 		return err
 	}
-	return VerifyNonRevocation(signature.NonRevocationProof, signature.Commit.Nym, rl, nonRevocationVerifyKey)
+	return VerifyNonRevocation(signature.NonRevocationProof, signature.Commit.Nym, rl, gpk, nonRevocationVerifyKey)
 }

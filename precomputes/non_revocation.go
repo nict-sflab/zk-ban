@@ -4,6 +4,7 @@ import (
 	gnarkprecomputes "github.com/akakou/gnark-precomputes"
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/primitives"
+	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
@@ -29,9 +30,9 @@ type preparedNonRevocationKey[Vector, G1Jac, Proof any] struct {
 	gnarkprecomputes.PreparedVerifyingKey[Vector, G1Jac, Proof]
 }
 
-func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(rl zkbanw.RevocationList) (G1Jac, error) {
+func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) (G1Jac, error) {
 	var zero G1Jac
-	wit, err := circuit.NewPublicNonRevocationWitness(primitives.NewBigInt(0), rl)
+	wit, err := circuit.NewPublicNonRevocationWitness(primitives.NewBigInt(0), rl, gpk)
 	if err != nil {
 		return zero, err
 	}
@@ -39,8 +40,12 @@ func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(rl zkbanw.Revo
 }
 
 func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) verify(prepare G1Jac, proof groth16.Proof, binding *primitives.BigInt) error {
-	// Only the hash varies per request; the list is precomputed.
-	wit, err := circuit.NewPublicNonRevocationWitness(binding, nil)
+	assign := &circuit.NonRevocationCircuit{
+		Binder:         binding.Int,
+		RevocationList: circuit.RevocationList{Version: 0},
+	}
+	assign.GroupPublicKey.A.X, assign.GroupPublicKey.A.Y = 0, 0
+	wit, err := frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 	if err != nil {
 		return err
 	}

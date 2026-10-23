@@ -4,45 +4,43 @@ import (
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
 type RevokedNymsPerPeriod struct {
-	Nyms   []frontend.Variable `gnark:",public"`
-	Period frontend.Variable   `gnark:",public"`
+	Period       frontend.Variable `gnark:",public"`
+	Accumulators []Accumulator
 }
-type RevocationList []RevokedNymsPerPeriod
 
-func NewRevocationListAssigned(revocationList witness.RevocationList) RevocationList {
-	rl := RevocationList{}
+type RevocationList struct {
+	Version frontend.Variable `gnark:",public"`
+	Entries []RevokedNymsPerPeriod
+}
 
-	for _, rps := range revocationList {
-		nyms := []frontend.Variable{}
-		for _, nym := range rps.Nyms {
-			nyms = append(nyms, nym.Int)
+func NewRevocationListAssigned(rl witness.RevocationList) RevocationList {
+	result := RevocationList{Version: rl.Version, Entries: make([]RevokedNymsPerPeriod, len(rl.Entries))}
+	for i, entry := range rl.Entries {
+		result.Entries[i] = RevokedNymsPerPeriod{
+			Period:       entry.Period.Int,
+			Accumulators: make([]Accumulator, MaxSession),
 		}
-
-		rl = append(rl, RevokedNymsPerPeriod{
-			Nyms:   nyms,
-			Period: rps.Period.Int,
-		})
 	}
-
-	return rl
+	return result
 }
 
-func (revocationList RevocationList) CheckRevocation(usk frontend.Variable, api frontend.API) error {
-	for _, revokedPerPeriod := range revocationList {
-		for counter := range MaxSession {
-			nym, err := snark.CircuitHash(api, revokedPerPeriod.Period, counter, usk)
+func (rl RevocationList) CheckRevocation(usk frontend.Variable, gpk eddsa.PublicKey, api frontend.API) error {
+	for _, entry := range rl.Entries {
+		for counter, accumulator := range entry.Accumulators {
+			nym, err := snark.CircuitHash(api, entry.Period, counter, usk)
 			if err != nil {
 				return err
 			}
 
-			for _, revokedNym := range revokedPerPeriod.Nyms {
-				api.AssertIsDifferent(nym, revokedNym)
+			err = accumulator.Circuit(nym, entry.Period, rl.Version, gpk, api)
+			if err != nil {
+				return err
 			}
 		}
 	}
-
 	return nil
 }

@@ -54,6 +54,10 @@ func main() {
 	test.PanicIfErr(err)
 	storage.StoreBufSize("cred", "baseline", "baseline", cred.Signature, result)
 
+	rlSize := rl.Sizes()
+	nyms := test.EmptyRevokedNyms(rlSize)
+	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
+	test.PanicIfErr(err)
 	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
 	test.PanicIfErr(err)
 
@@ -83,7 +87,6 @@ func benchBasicNonRevocationProof(root string, result storage.Result) {
 	kappas := []int{KAPPA / 2, KAPPA, KAPPA * 2}
 	lambdas := []int{LAMBDA / 2, LAMBDA, LAMBDA * 2}
 
-	witness.InitBigInt = witness.ZeroInitBigInt
 	rlMakers := []func(int, int) witness.RevocationListSize{
 		witness.MakeUniformRLSizeFromTotal,
 	}

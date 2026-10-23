@@ -72,7 +72,7 @@ func (vk *PreparedAuthVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVerify(
 		return nil, err
 	}
 
-	nr, err := vk.nonRevocationKey.prepare(rl)
+	nr, err := vk.nonRevocationKey.prepare(rl, gpk)
 	if err != nil {
 		return nil, err
 	}

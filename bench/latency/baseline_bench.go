@@ -219,7 +219,12 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 }
 
 func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b usefulbench.Benchmarker, family, suffix string) {
-	cacheName := fmt.Sprintf("%s%s-%d-%d-%d", family, suffix, len(rl), rl.Size(), circuit.MaxSession)
+	rlSize := rl.Sizes()
+	nyms := test.EmptyRevokedNyms(rlSize)
+	var err error
+	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
+	test.PanicIfErr(err)
+	cacheName := fmt.Sprintf("%s%s-%d-%d-%d", family, suffix, len(rl.Entries), rl.Size(), circuit.MaxSession)
 	_, prover, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName)
 
 	if NoParallel {
@@ -256,7 +261,7 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 
 	b.Run(tag+"-prove"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			_, err := zkban.ProveNonRevocation(binding, params.Period, hashTag, params.USK, rl, prover)
+			_, err := zkban.ProveNonRevocation(binding, hashTag, params.Signer(), rl, params.GPK, prover)
 			test.PanicIfErr(err)
 		}
 	})
@@ -265,19 +270,19 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 		return
 	}
 
-	proof, err := zkban.ProveNonRevocation(binding, params.Period, hashTag, params.USK, rl, prover)
+	proof, err := zkban.ProveNonRevocation(binding, hashTag, params.Signer(), rl, params.GPK, prover)
 	test.PanicIfErr(err)
 
 	b.Run(tag+"-precomputes"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			wit, err := circuit.NewPublicNonRevocationWitness(binding, rl)
+			wit, err := circuit.NewPublicNonRevocationWitness(binding, rl, params.GPK)
 			test.PanicIfErr(err)
 			_, err = vk.PreparePublicInputs(wit)
 			test.PanicIfErr(err)
 		}
 	})
 
-	pubWit, err := circuit.NewPublicNonRevocationWitness(binding, rl)
+	pubWit, err := circuit.NewPublicNonRevocationWitness(binding, rl, params.GPK)
 	test.PanicIfErr(err)
 	prepared, err := vk.PreparePublicInputs(pubWit)
 	test.PanicIfErr(err)
@@ -285,7 +290,7 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 	b.Run(tag+"-verify"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			// The revocation list has already been precomputed.
-			wit, err := circuit.NewPublicNonRevocationWitness(binding, nil)
+			wit, err := circuit.NewPublicNonRevocationWitness(binding, zkbanw.RevocationList{}, params.GPK)
 			test.PanicIfErr(err)
 			test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
 		}
