@@ -6,6 +6,7 @@ import (
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
@@ -18,7 +19,11 @@ type UpdateCircuit struct {
 }
 
 func (circuit *UpdateCircuit) Define(api frontend.API) error {
-	err := authCredential(api, circuit.UserSecretKey, circuit.Credential, circuit.CurrentInfo.Period, circuit.GroupPublicKey)
+	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
+	if err != nil {
+		return err
+	}
+	err = authCredential(&signatureCurve{Curve: curve}, circuit.UserSecretKey, circuit.Credential, circuit.CurrentInfo.Period, circuit.GroupPublicKey)
 	if err != nil {
 		return err
 	}

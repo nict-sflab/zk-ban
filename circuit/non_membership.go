@@ -1,6 +1,8 @@
 package circuit
 
 import (
+	"math/big"
+
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
@@ -15,10 +17,12 @@ type Accumulator struct {
 	Signature eddsa.Signature   `gnark:",secret"`
 }
 
-func (accumulator Accumulator) Circuit(target, period, ver frontend.Variable, pk eddsa.PublicKey, api frontend.API) error {
-	leftBits := api.ToBinary(accumulator.Left)
-	targetBits := api.ToBinary(target)
-	rightBits := api.ToBinary(accumulator.Right)
+func (accumulator Accumulator) Circuit(target, period, ver frontend.Variable, pk eddsa.PublicKey, curve twistededwards.Curve) error {
+	api := curve.API()
+	bound := new(big.Int).Sub(api.Compiler().Field(), big.NewInt(1))
+	leftBits := boundedBits(api, accumulator.Left, bound)
+	targetBits := boundedBits(api, target, bound)
+	rightBits := boundedBits(api, accumulator.Right, bound)
 	api.AssertIsEqual(cmp.IsLessBinary(api, leftBits, targetBits), 1)
 	api.AssertIsEqual(cmp.IsLessBinary(api, targetBits, rightBits), 1)
 	h, err := snark.CircuitHash(api, witness.AccumulatorDomain, accumulator.Left, accumulator.Right, period, ver)
@@ -26,20 +30,5 @@ func (accumulator Accumulator) Circuit(target, period, ver frontend.Variable, pk
 		return err
 	}
 
-	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
-	if err != nil {
-		return err
-	}
-
-	hash, err := snark.NewCircuitHash(api)
-	if err != nil {
-		return err
-	}
-
-	err = eddsa.Verify(curve, accumulator.Signature, h, pk, hash)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return verifySignature(curve, accumulator.Signature, h, pk)
 }

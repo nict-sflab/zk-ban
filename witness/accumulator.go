@@ -7,7 +7,7 @@ import (
 	"github.com/akakou/zk-ban/snark"
 )
 
-const AccumulatorDomain = 0x5a4b42414e
+const AccumulatorDomain int64 = 0x5a4b42414e
 
 type Accumulator struct {
 	Left      *primitives.BigInt

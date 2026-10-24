@@ -24,7 +24,7 @@ func TestAll(t *testing.T) {
 	nyms := EmptyRevokedNyms(rlSize)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	assert.NoError(err)
-	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := PrepareCircuit(rl)
+	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := PrepareCircuit(rl, params.GPK)
 
 	var signature *zkban.Signature
 	t.Run("join req", func(t *testing.T) {

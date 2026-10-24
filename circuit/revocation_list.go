@@ -4,6 +4,7 @@ import (
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
@@ -28,7 +29,8 @@ func NewRevocationListAssigned(rl witness.RevocationList) RevocationList {
 	return result
 }
 
-func (rl RevocationList) CheckRevocation(usk frontend.Variable, gpk eddsa.PublicKey, api frontend.API) error {
+func (rl RevocationList) CheckRevocation(usk frontend.Variable, gpk eddsa.PublicKey, curve twistededwards.Curve) error {
+	api := curve.API()
 	for _, entry := range rl.Entries {
 		for counter, accumulator := range entry.Accumulators {
 			nym, err := snark.CircuitHash(api, entry.Period, counter, usk)
@@ -36,7 +38,7 @@ func (rl RevocationList) CheckRevocation(usk frontend.Variable, gpk eddsa.Public
 				return err
 			}
 
-			err = accumulator.Circuit(nym, entry.Period, rl.Version, gpk, api)
+			err = accumulator.Circuit(nym, entry.Period, rl.Version, gpk, curve)
 			if err != nil {
 				return err
 			}

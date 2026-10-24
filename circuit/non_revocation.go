@@ -1,6 +1,7 @@
 package circuit
 
 import (
+	"errors"
 	"sort"
 
 	"github.com/akakou/zk-ban/primitives"
@@ -8,8 +9,12 @@ import (
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
+
+// Bump this when the circuit changes to invalidate cached setup keys.
+const NonRevocationCircuitVersion byte = 1
 
 type NonRevocationCircuit struct {
 	UserSecretKey frontend.Variable `gnark:",secret"`
@@ -20,10 +25,32 @@ type NonRevocationCircuit struct {
 	Binder         frontend.Variable `gnark:",public"`
 	GroupPublicKey eddsa.PublicKey   `gnark:",public"`
 	RevocationList RevocationList
+
+	fixedGroupPublicKey eddsa.PublicKey `gnark:"-"`
+}
+
+func NewNonRevocationCircuit(rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) *NonRevocationCircuit {
+	circuit := &NonRevocationCircuit{RevocationList: NewRevocationListAssigned(rl)}
+	circuit.fixedGroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	return circuit
 }
 
 func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
-	if err := authCredential(api, circuit.UserSecretKey, circuit.Credential, circuit.Period, circuit.GroupPublicKey); err != nil {
+	if circuit.fixedGroupPublicKey.A.X == nil || circuit.fixedGroupPublicKey.A.Y == nil {
+		return errors.New("non-revocation circuit requires a fixed group public key")
+	}
+	api.AssertIsEqual(circuit.GroupPublicKey.A.X, circuit.fixedGroupPublicKey.A.X)
+	api.AssertIsEqual(circuit.GroupPublicKey.A.Y, circuit.fixedGroupPublicKey.A.Y)
+	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
+	if err != nil {
+		return err
+	}
+	sharedCurve := &signatureCurve{
+		Curve: curve,
+		base:  signatureTable(curve, twistededwards.Point{X: curve.Params().Base[0], Y: curve.Params().Base[1]}),
+		key:   signatureTable(curve, curve.Neg(circuit.fixedGroupPublicKey.A)),
+	}
+	if err := authCredential(sharedCurve, circuit.UserSecretKey, circuit.Credential, circuit.Period, circuit.fixedGroupPublicKey); err != nil {
 		return err
 	}
 	hash, err := snark.CircuitHash(api, circuit.Period, circuit.Tag, circuit.UserSecretKey)
@@ -31,7 +58,7 @@ func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
 		return err
 	}
 	api.AssertIsEqual(hash, circuit.Binder)
-	return circuit.RevocationList.CheckRevocation(circuit.UserSecretKey, circuit.GroupPublicKey, api)
+	return circuit.RevocationList.CheckRevocation(circuit.UserSecretKey, circuit.fixedGroupPublicKey, sharedCurve)
 }
 
 func NewNonRevocationWitness(hash *primitives.BigInt, tag int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) (witness.Witness, error) {

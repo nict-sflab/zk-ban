@@ -45,12 +45,10 @@ func MakeUpdateCircuit() ([]byte, []byte, error) {
 	return Prepare(&circuit.UpdateCircuit{})
 }
 
-func MakeNonRevocationCircuit(rlSize witness.RevocationListSize) ([]byte, []byte, error) {
+func MakeNonRevocationCircuit(rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
 	rl := witness.EmptyRevocationList(rlSize)
 
-	cc, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
-		RevocationList: circuit.NewRevocationListAssigned(rl),
-	})
+	cc, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
 	if err != nil {
 		return nil, nil, err
 	}

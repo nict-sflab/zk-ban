@@ -24,28 +24,13 @@ type PublicKeyAuthInfo struct {
 	Period        frontend.Variable `gnark:",public"`
 }
 
-func authCredential(api frontend.API, usk frontend.Variable, cred eddsa.Signature, period frontend.Variable, gpk eddsa.PublicKey) error {
-	upk, err := snark.CircuitHash(api, period, PUBLIC_KEY, usk)
+func authCredential(curve twistededwards.Curve, usk frontend.Variable, cred eddsa.Signature, period frontend.Variable, gpk eddsa.PublicKey) error {
+	upk, err := snark.CircuitHash(curve.API(), period, PUBLIC_KEY, usk)
 	if err != nil {
 		return err
 	}
 
-	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
-	if err != nil {
-		return err
-	}
-
-	hash, err := snark.NewCircuitHash(api)
-	if err != nil {
-		return err
-	}
-
-	err = eddsa.Verify(curve, cred, upk, gpk, hash)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return verifySignature(curve, cred, upk, gpk)
 }
 
 func authPubKey(api frontend.API, info PublicKeyAuthInfo, usk frontend.Variable, name frontend.Variable) error {

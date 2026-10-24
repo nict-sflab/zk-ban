@@ -1,6 +1,8 @@
 package precomputes
 
 import (
+	"errors"
+
 	gnarkprecomputes "github.com/akakou/gnark-precomputes"
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/primitives"
@@ -40,6 +42,9 @@ func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) prepare(rl zkbanw.Revo
 }
 
 func (vk *preparedNonRevocationKey[Vector, G1Jac, Proof]) verify(prepare G1Jac, proof groth16.Proof, binding *primitives.BigInt) error {
+	if proof == nil {
+		return errors.New("missing non-revocation proof")
+	}
 	assign := &circuit.NonRevocationCircuit{
 		Binder:         binding.Int,
 		RevocationList: circuit.RevocationList{Version: 0},

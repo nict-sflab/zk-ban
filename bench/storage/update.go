@@ -11,7 +11,8 @@ import (
 )
 
 func BenchNonRevocation(rlSize witness.RevocationListSize, root, itemName, fileName string, result Result) {
-	test.PrepareKeyIfNotExist(rlSize, fileName)
+	params := test.PrepareParams()
+	test.PrepareKeyIfNotExist(rlSize, fileName, params.GPK)
 
 	cs, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.CircuitFileNameFormat, nil))
 	test.PanicIfErr(err)

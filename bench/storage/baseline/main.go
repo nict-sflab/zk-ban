@@ -34,7 +34,7 @@ func main() {
 	storage.StoreBufSize("gpk", "baseline", "baseline", gpk.Bytes(), result)
 
 	rl := test.EmptyUniformRevocationList(KAPPA, LAMBDA)
-	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl)
+	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
 	storage.StoreCircuitObjectSize("non-revocation", "baseline", nonRevocationCircuit, result)

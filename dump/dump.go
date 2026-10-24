@@ -77,7 +77,7 @@ func DumpSafeKeys(name, protocol string, params *snark.SnarkParams) {
 	dumpKeys(name, protocol, params, true)
 }
 
-func DumpBasicKeys(rlSize witness.RevocationListSize, dumpKey DumpKeys) {
+func DumpBasicKeys(rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKey DumpKeys) {
 	joinParams, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
 	if err != nil {
 		log.Fatalf("init join snark: %v", err)
@@ -90,7 +90,7 @@ func DumpBasicKeys(rlSize witness.RevocationListSize, dumpKey DumpKeys) {
 
 	dumpKey("", "join", joinParams)
 	dumpKey("", "sign", signParams)
-	DumpNonRevocationKeys("", rlSize, dumpKey)
+	DumpNonRevocationKeys("", rlSize, gpk, dumpKey)
 }
 
 func DumpMetadata(name string, rlSize witness.RevocationListSize) {
@@ -112,7 +112,7 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 	}
 }
 
-func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, dumpKeys DumpKeys) {
+func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
 	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 
 	if err != nil {
@@ -120,16 +120,18 @@ func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, dumpKeys Dum
 	}
 
 	dumpKeys(name, "update", params)
-	DumpNonRevocationKeys(name, rlSize, dumpKeys)
+	DumpNonRevocationKeys(name, rlSize, gpk, dumpKeys)
 	DumpMetadata(name, rlSize)
 }
 
-func DumpNonRevocationKeys(name string, rlSize witness.RevocationListSize, dumpKeys DumpKeys) {
-	params, err := snark.InitSNARK(&circuit.NonRevocationCircuit{
-		RevocationList: circuit.NewRevocationListAssigned(witness.EmptyRevocationList(rlSize)),
-	})
+func DumpNonRevocationKeys(name string, rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
+	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(witness.EmptyRevocationList(rlSize), gpk))
 	if err != nil {
 		log.Fatalf("init non-revocation snark: %v", err)
 	}
 	dumpKeys(name, "non-revocation", params)
+	keyFileName := FileName(name, "non-revocation", CircuitFileNameFormat, nil) + ".gpk"
+	if err := os.WriteFile(keyFileName, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...), 0o644); err != nil {
+		log.Fatalf("write non-revocation group public key: %v", err)
+	}
 }

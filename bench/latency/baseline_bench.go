@@ -225,7 +225,7 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 	cacheName := fmt.Sprintf("%s%s-%d-%d-%d", family, suffix, len(rl.Entries), rl.Size(), circuit.MaxSession)
-	_, prover, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName)
+	_, prover, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName, params.GPK)
 
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
