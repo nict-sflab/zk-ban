@@ -10,7 +10,6 @@ import (
 const COUNT = 20
 
 func main() {
-	latency.OnlyUniform = false
 	bb := usefulbench.New(COUNT)
 	latency.BenchmarkScalability(bb)
 

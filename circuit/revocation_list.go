@@ -1,6 +1,7 @@
 package circuit
 
 import (
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
@@ -20,10 +21,11 @@ type RevocationList struct {
 
 func NewRevocationListAssigned(rl witness.RevocationList) RevocationList {
 	result := RevocationList{Version: rl.Version, Entries: make([]RevokedNymsPerPeriod, len(rl.Entries))}
-	for i, entry := range rl.Entries {
+	for i := range core.MaxPeriod {
+		entry := rl.Entries[i]
 		result.Entries[i] = RevokedNymsPerPeriod{
 			Period:       entry.Period.Int,
-			Accumulators: make([]Accumulator, MaxSession),
+			Accumulators: make([]Accumulator, core.MaxSession),
 		}
 	}
 	return result

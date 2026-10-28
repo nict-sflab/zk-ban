@@ -33,6 +33,6 @@ type SnarkProver struct {
 type SizedSnarkVerifier struct {
 	VerifyKey              *groth16.VerifyingKey
 	NonRevocationVerifyKey *groth16.VerifyingKey
-	RLSize                 []int
+	RLSize                 [2]int
 	Name                   string
 }

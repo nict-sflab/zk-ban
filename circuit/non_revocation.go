@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
@@ -69,8 +70,10 @@ func NewNonRevocationWitness(hash *primitives.BigInt, tag int64, signer *zkbanw.
 	}
 	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
 	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
-	for i, entry := range rl.Entries {
-		for counter := range MaxSession {
+	for i := range core.MaxPeriod {
+		entry := rl.Entries[i]
+
+		for counter := range core.MaxSession {
 			nym, err := signer.UserSecretKey.PseudoRandom(entry.Period.Int64(), int64(counter))
 			if err != nil {
 				return nil, err

@@ -10,7 +10,3 @@ func BenchmarkBaselineRun(b *testing.B) {
 	BenchmarkBaseline(&usefulbench.StandardBenchMarker{B: b})
 
 }
-
-func BenchmarkScalabilityRun(b *testing.B) {
-	BenchmarkScalability(&usefulbench.StandardBenchMarker{B: b})
-}

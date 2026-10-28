@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	zkban "github.com/akakou/zk-ban"
-	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/witness"
@@ -19,9 +19,8 @@ func TestAll(t *testing.T) {
 	proveFailedMessage := " is not satisfied:"
 	verifyFailedMessage := "pairing doesn't match"
 
-	rl := EmptyUniformRevocationList(2, 4)
-	rlSize := rl.Sizes()
-	nyms := EmptyRevokedNyms(rlSize)
+	rl := EmptyRevocationList()
+	nyms := EmptyRevokedNyms(core.MaxPeriod)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	assert.NoError(err)
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := PrepareCircuit(rl, params.GPK)
@@ -64,7 +63,7 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("sign-counter-max-fail", func(t *testing.T) {
-		_, err = zkban.Sign(params.M, int64(circuit.MaxSession), params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+		_, err = zkban.Sign(params.M, int64(core.MaxSession), params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
 		assert.ErrorContains(err, proveFailedMessage)
 	})
 
@@ -91,9 +90,8 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("update-fail1", func(t *testing.T) {
-		rl := EmptyUniformRevocationList(2, 4)
-		rlSize := rl.Sizes()
-		nyms := EmptyRevokedNyms(rlSize)
+		rl := EmptyRevocationList()
+		nyms := EmptyRevokedNyms(core.MaxPeriod)
 		rl.Entries[0].Period = primitives.NewBigInt(params.Period)
 		nyms[0][0] = signature.Commit.Nym
 		sort.Slice(nyms[0], func(i, j int) bool {
@@ -107,9 +105,8 @@ func TestAll(t *testing.T) {
 
 	t.Run("update-fail2", func(t *testing.T) {
 		test := func(periodIndex int) {
-			rl := EmptyUniformRevocationList(2, 4)
-			rlSize := rl.Sizes()
-			nyms := EmptyRevokedNyms(rlSize)
+			rl := EmptyRevocationList()
+			nyms := EmptyRevokedNyms(core.MaxPeriod)
 			rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 			assert.NoError(err)
 			req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
@@ -139,9 +136,8 @@ func TestAll(t *testing.T) {
 
 	t.Run("refresh-non-revocation-proof", func(t *testing.T) {
 		// The same circuit keys work when the number of revoked nyms changes.
-		input := witness.EmptyRevocationList(witness.RevocationListSize{3, 8})
-		rlSize := input.Sizes()
-		nyms := EmptyRevokedNyms(rlSize)
+		input := witness.EmptyRevocationList()
+		nyms := EmptyRevokedNyms(2 * core.MaxPeriod)
 		for i := range nyms {
 			for j := range nyms[i] {
 				nyms[i][j] = primitives.NewBigInt(int64(100 + j))

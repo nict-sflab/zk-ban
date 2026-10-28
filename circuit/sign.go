@@ -3,14 +3,13 @@ package circuit
 import (
 	"github.com/consensys/gnark/std/signature/eddsa"
 
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
 	"github.com/consensys/gnark/frontend"
 )
-
-var MaxSession = 5
 
 type SignCircuit struct {
 	UserSecretKey  frontend.Variable `gnark:",secret"`
@@ -34,7 +33,7 @@ func (circuit *SignCircuit) Define(api frontend.API) error {
 		return err
 	}
 
-	api.AssertIsLessOrEqual(circuit.Counter, MaxSession-1)
+	api.AssertIsLessOrEqual(circuit.Counter, core.MaxSession-1)
 
 	api.AssertIsEqual(circuit.Signature, signature)
 	api.AssertIsEqual(circuit.Nym, nym)

@@ -8,6 +8,7 @@ import (
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/bench/latency/utils/usefulbench"
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/dump"
 	"github.com/akakou/zk-ban/load"
 	"github.com/akakou/zk-ban/precomputes"
@@ -16,11 +17,13 @@ import (
 	"github.com/akakou/zk-ban/test"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/frontend"
 )
 
 var BaseSubRevocation = 32768
-var BasePeriods = 30
-
+var NoParallel = false
+var SkipVerify = false
+var OnlyNonRevocation = false
 var Name = ""
 
 func BenchmarkBaseline(b usefulbench.Benchmarker) {
@@ -29,7 +32,7 @@ func BenchmarkBaseline(b usefulbench.Benchmarker) {
 	ub, ok := b.(*usefulbench.UsefulBenchmaker)
 
 	if ok {
-		ub.Result["env"]["basePeriodNum"] = int64(BasePeriods)
+		ub.Result["env"]["basePeriodNum"] = int64(core.MaxPeriod)
 		ub.Result["env"]["baseNymNum"] = int64(BaseSubRevocation)
 	}
 
@@ -37,18 +40,9 @@ func BenchmarkBaseline(b usefulbench.Benchmarker) {
 		benchmarkBaseline(&params, b)
 	}
 
-	rlU := test.EmptyUniformRevocationList(BasePeriods, BaseSubRevocation)
-	benchmarkNonRevocation(&params, rlU, b, "baseline", "-"+Name+"uniform")
+	rl := test.EmptyRevocationList()
+	benchmarkNonRevocation(&params, rl, b, "baseline", "-"+Name)
 
-	if OnlyUniform {
-		return
-	}
-
-	rlP := test.EmptyProportionalRevocationList(BasePeriods, BaseSubRevocation)
-	benchmarkNonRevocation(&params, rlP, b, "baseline", "-"+Name+"proportional")
-
-	rlG := test.EmptyGaussianRevocationList(BasePeriods, BaseSubRevocation)
-	benchmarkNonRevocation(&params, rlG, b, "baseline", "-"+Name+"gaussian")
 }
 
 func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
@@ -219,13 +213,12 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 }
 
 func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b usefulbench.Benchmarker, family, suffix string) {
-	rlSize := rl.Sizes()
-	nyms := test.EmptyRevokedNyms(rlSize)
+	nyms := test.EmptyRevokedNyms(BaseSubRevocation)
 	var err error
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
-	cacheName := fmt.Sprintf("%s%s-%d-%d-%d", family, suffix, len(rl.Entries), rl.Size(), circuit.MaxSession)
-	_, prover, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName, params.GPK)
+	cacheName := fmt.Sprintf("%s%s-%d-%d", family, suffix, core.MaxPeriod, core.MaxSession)
+	_, prover, verifier := test.PrepareUpdateKeyCached(cacheName, params.GPK)
 
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
@@ -290,7 +283,12 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 	b.Run(tag+"-verify"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			// The revocation list has already been precomputed.
-			wit, err := circuit.NewPublicNonRevocationWitness(binding, zkbanw.RevocationList{}, params.GPK)
+			assign := &circuit.NonRevocationCircuit{
+				Binder:         binding.Int,
+				RevocationList: circuit.RevocationList{Version: 0},
+			}
+			assign.GroupPublicKey.A.X, assign.GroupPublicKey.A.Y = 0, 0
+			wit, err := frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 			test.PanicIfErr(err)
 			test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
 		}

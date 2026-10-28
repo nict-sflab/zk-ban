@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
@@ -77,7 +78,7 @@ func DumpSafeKeys(name, protocol string, params *snark.SnarkParams) {
 	dumpKeys(name, protocol, params, true)
 }
 
-func DumpBasicKeys(rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKey DumpKeys) {
+func DumpBasicKeys(gpk *witness.GroupPublicKey, dumpKey DumpKeys) {
 	joinParams, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
 	if err != nil {
 		log.Fatalf("init join snark: %v", err)
@@ -90,10 +91,10 @@ func DumpBasicKeys(rlSize witness.RevocationListSize, gpk *witness.GroupPublicKe
 
 	dumpKey("", "join", joinParams)
 	dumpKey("", "sign", signParams)
-	DumpNonRevocationKeys("", rlSize, gpk, dumpKey)
+	DumpNonRevocationKeys("", gpk, dumpKey)
 }
 
-func DumpMetadata(name string, rlSize witness.RevocationListSize) {
+func DumpMetadata(name string) {
 	verifierMetaFileName := FileName(name, "update", MetaFileNameFormat, nil)
 	metadataFile, err := os.Create(verifierMetaFileName)
 	if err != nil {
@@ -101,7 +102,7 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 	}
 	defer metadataFile.Close()
 
-	v, err := json.Marshal(rlSize)
+	v, err := json.Marshal(witness.RevocationListSize{core.MaxPeriod, core.MaxSession})
 	if err != nil {
 		fmt.Printf("failed to marshal rl size")
 	}
@@ -112,7 +113,7 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 	}
 }
 
-func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
+func DumpUpdateKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
 	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 
 	if err != nil {
@@ -120,12 +121,12 @@ func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, gpk *witness
 	}
 
 	dumpKeys(name, "update", params)
-	DumpNonRevocationKeys(name, rlSize, gpk, dumpKeys)
-	DumpMetadata(name, rlSize)
+	DumpNonRevocationKeys(name, gpk, dumpKeys)
+	DumpMetadata(name)
 }
 
-func DumpNonRevocationKeys(name string, rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
-	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(witness.EmptyRevocationList(rlSize), gpk))
+func DumpNonRevocationKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
+	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(witness.EmptyRevocationList(), gpk))
 	if err != nil {
 		log.Fatalf("init non-revocation snark: %v", err)
 	}

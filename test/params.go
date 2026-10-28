@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/dump"
 	"github.com/akakou/zk-ban/load"
 	"github.com/akakou/zk-ban/precomputes"
@@ -69,8 +70,8 @@ func (*fileReader) ReadFile(name string) ([]byte, error) {
 	return os.ReadFile(name)
 }
 
-func PrepareUpdateKey(rlSize witness.RevocationListSize, _ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
-	rl := witness.EmptyRevocationList(rlSize)
+func PrepareUpdateKey(_ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
+	rl := witness.EmptyRevocationList()
 	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 	PanicIfErr(err)
 	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
@@ -78,33 +79,33 @@ func PrepareUpdateKey(rlSize witness.RevocationListSize, _ string, gpk *witness.
 	PanicIfErr(err)
 
 	return updateSnark.Prover(), nonRevocationSnark.Prover(), &snark.SizedSnarkVerifier{
-		RLSize:                 rlSize,
+		RLSize:                 [2]int{core.MaxPeriod, core.MaxSession},
 		VerifyKey:              &updateSnark.VerifyKey,
 		NonRevocationVerifyKey: &nonRevocationSnark.VerifyKey,
 	}
 }
 
-func PrepareKeyIfNotExist(rlSize witness.RevocationListSize, name string, gpk *witness.GroupPublicKey) {
+func PrepareKeyIfNotExist(name string, gpk *witness.GroupPublicKey) {
 	dump.KeyPath = TestKeyPath
 
 	metadataFileName := dump.FileName(name, "update", dump.MetaFileNameFormat, nil)
 
 	fmt.Printf("search key at %s\n", metadataFileName)
-	_, err := os.Stat(metadataFileName)
+	metadata, err := load.LoadGroupManagerMetadata(name)
 	_, nonRevocationErr := os.Stat(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil))
 	fixedKey, fixedKeyErr := os.ReadFile(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil) + ".gpk")
-	if err != nil || nonRevocationErr != nil || fixedKeyErr != nil || !bytes.Equal(fixedKey, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...)) {
+	if err != nil || *metadata != (witness.RevocationListSize{core.MaxPeriod, core.MaxSession}) || nonRevocationErr != nil || fixedKeyErr != nil || !bytes.Equal(fixedKey, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...)) {
 		fmt.Println("compile")
-		dump.DumpUpdateKeys(name, rlSize, gpk, dump.DumpUnsafeKeys)
+		dump.DumpUpdateKeys(name, gpk, dump.DumpUnsafeKeys)
 	} else {
 		fmt.Println("compile skip")
 	}
 
 }
 
-func PrepareUpdateKeyCached(rlSize witness.RevocationListSize, name string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
+func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
 	dump.KeyPath = TestKeyPath
-	PrepareKeyIfNotExist(rlSize, name, gpk)
+	PrepareKeyIfNotExist(name, gpk)
 
 	pk, err := load.LoadUserKey(name, "update")
 	PanicIfErr(err)
@@ -150,10 +151,13 @@ func PrepareParams() TestParams {
 	}
 }
 
-func EmptyRevokedNyms(rlSize witness.RevocationListSize) [][]*primitives.BigInt {
-	periodCount := len(rlSize)
-	nyms := make([][]*primitives.BigInt, periodCount)
-	for i, count := range rlSize {
+func EmptyRevokedNyms(nymCount int) [][]*primitives.BigInt {
+	nyms := make([][]*primitives.BigInt, core.MaxPeriod)
+	for i := range nyms {
+		count := nymCount / core.MaxPeriod
+		if i < nymCount%core.MaxPeriod {
+			count++
+		}
 		nyms[i] = make([]*primitives.BigInt, count)
 		for j := range nyms[i] {
 			nym := int64(j + 1)
@@ -163,26 +167,6 @@ func EmptyRevokedNyms(rlSize witness.RevocationListSize) [][]*primitives.BigInt 
 	return nyms
 }
 
-func EmptyUniformRevocationList(periodSize, nymNum int) witness.RevocationList {
-	rlSize := witness.MakeUniformRLSizeFromTotal(periodSize, nymNum)
-	return witness.EmptyRevocationList(rlSize)
-}
-
-func EmptyProportionalRevocationList(periodSize, nymNum int) witness.RevocationList {
-	rlSize := witness.MakeProportionalRLSizeFromTotal(periodSize, nymNum)
-
-	return witness.EmptyRevocationList(rlSize)
-}
-
-const GaussianStandarDeviationDiv = 4
-
-func EmptyGaussianRevocationListSize(periodSize, nymNum int) witness.RevocationListSize {
-	sd := float64(periodSize) / GaussianStandarDeviationDiv
-	rlSize := witness.MakeGaussianRLSizeFromTotal(periodSize, nymNum, sd)
-	return rlSize
-}
-
-func EmptyGaussianRevocationList(periodSize, nymNum int) witness.RevocationList {
-	rlSize := EmptyGaussianRevocationListSize(periodSize, nymNum)
-	return witness.EmptyRevocationList(rlSize)
+func EmptyRevocationList() witness.RevocationList {
+	return witness.EmptyRevocationList()
 }

@@ -11,12 +11,11 @@ import (
 
 func BenchmarkHandleParallel(b *testing.B) {
 	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(0))
-	rl := test.EmptyUniformRevocationList(30, 30000)
+	rl := test.EmptyRevocationList()
 	params := test.PrepareParams()
 	_, signCircuit, _, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
 
-	rlSize := rl.Sizes()
-	nyms := test.EmptyRevokedNyms(rlSize)
+	nyms := test.EmptyRevokedNyms(30000)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 
@@ -47,11 +46,10 @@ func BenchmarkHandleParallel2(b *testing.B) {
 
 	name := "throuput"
 	cacheName := "baseline-" + name
-	rl := test.EmptyUniformRevocationList(30, 30000)
-	prover, nonRevocationProver, verifier := test.PrepareUpdateKeyCached(rl.Sizes(), cacheName, params.GPK)
+	rl := test.EmptyRevocationList()
+	prover, nonRevocationProver, verifier := test.PrepareUpdateKeyCached(cacheName, params.GPK)
 
-	rlSize := rl.Sizes()
-	nyms := test.EmptyRevokedNyms(rlSize)
+	nyms := test.EmptyRevokedNyms(30000)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 

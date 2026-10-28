@@ -1,124 +1,32 @@
 package latency
 
 import (
-	"fmt"
 	"runtime"
 
-	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/latency/utils/usefulbench"
-	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/test"
-	zkbanw "github.com/akakou/zk-ban/witness"
-	// 	groth16_bls12381 "github.com/consensys/gnark/backend/groth16/bls12-381"
-	// fr_bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 )
 
-var NoParallel = false
-var SkipVerify = false
-var OnlyUniform = false
-var OnlyNonRevocation = false
-var alpha = 1
-var beta = 3
-var gamma = 2
-var max = 10
-
-var baseSessNum = 5
-var basePeriodNum = 30
-var baseNymNum = 32768
-
-func logIfUsefulBenchInScaleBench(b usefulbench.Benchmarker) {
-	ub, ok := b.(*usefulbench.UsefulBenchmaker)
-
-	if ok {
-		ub.Result["env"]["basePeriodNum"] = int64(basePeriodNum)
-		ub.Result["env"]["baseNymNum"] = int64(baseNymNum)
-		ub.Result["env"]["alpha"] = int64(alpha)
-		ub.Result["env"]["beta"] = int64(beta)
-		ub.Result["env"]["max"] = int64(max)
-	}
-}
-
 func BenchmarkScalability(b usefulbench.Benchmarker) {
-	BenchmarkNymScalability(b)
-	BenchPeriodScalability(b)
-	BenchMaxSessScalability(b)
-}
+	basePeriod, baseSession := core.MaxPeriod, core.MaxSession
+	defer func() {
+		core.MaxPeriod, core.MaxSession = basePeriod, baseSession
+	}()
 
-func BenchmarkNymScalability(b usefulbench.Benchmarker) {
-	logIfUsefulBenchInScaleBench(b)
-
-	// increase nym
-	BenchmarkOneNymScalability(b, bench.NYM_INCREASE_UNIFORM, test.EmptyUniformRevocationList)
-	if OnlyUniform {
-		return
-	}
-	BenchmarkOneNymScalability(b, bench.NYM_INCREASE_PROPORTIONAL, test.EmptyProportionalRevocationList)
-	BenchmarkOneNymScalability(b, bench.NYM_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationList)
-
-}
-func BenchmarkOneNymScalability(b usefulbench.Benchmarker, name string, EmptyRevocationList func(int, int) zkbanw.RevocationList) {
-	logIfUsefulBenchInScaleBench(b)
-
-	// increase nym
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-
-		nymNum := baseNymNum * i * alpha
-		rl := EmptyRevocationList(basePeriodNum, nymNum)
-		benchmarkNonRevocationScale(nymNum, rl, name, b)
+	if ub, ok := b.(*usefulbench.UsefulBenchmaker); ok {
+		ub.Result["env"]["baseNymNum"] = int64(BaseSubRevocation)
 	}
 
-}
+	for _, period := range []int{30, 60, 15} {
+		core.MaxPeriod = period
+		for session := 5; session <= 50; session += 5 {
+			runtime.GC()
+			core.MaxSession = session
 
-func BenchPeriodScalability(b usefulbench.Benchmarker) {
-	// increase periodNumber
-	BenchOnePeriodScalability(b, bench.PERIOD_INCREASE_UNIFORM, test.EmptyUniformRevocationList)
-	if OnlyUniform {
-		return
+			params := test.PrepareParams()
+			rl := test.EmptyRevocationList()
+			benchmarkNonRevocation(&params, rl, b, "sess-increase", "")
+		}
 	}
-	BenchOnePeriodScalability(b, bench.PERIOD_INCREASE_PROPORTIONAL, test.EmptyProportionalRevocationList)
-	BenchOnePeriodScalability(b, bench.PERIOD_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationList)
-}
-
-func BenchOnePeriodScalability(b usefulbench.Benchmarker, name string, EmptyRevocationList func(int, int) zkbanw.RevocationList) {
-	logIfUsefulBenchInScaleBench(b)
-
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-
-		periodNum := basePeriodNum * i * beta
-		rl := EmptyRevocationList(periodNum, baseNymNum)
-		benchmarkNonRevocationScale(periodNum, rl, name, b)
-	}
-
-}
-
-func BenchMaxSessScalability(b usefulbench.Benchmarker) {
-	// increase periodNumber
-	BenchOneMaxSessScalability(b, bench.SESS_INCREASE_UNIFORM, test.EmptyUniformRevocationList)
-	if OnlyUniform {
-		return
-	}
-	BenchOneMaxSessScalability(b, bench.SESS_INCREASE_PROPORTIONAL, test.EmptyProportionalRevocationList)
-	BenchOneMaxSessScalability(b, bench.SESS_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationList)
-}
-
-func BenchOneMaxSessScalability(b usefulbench.Benchmarker, name string, EmptyRevocationList func(int, int) zkbanw.RevocationList) {
-	logIfUsefulBenchInScaleBench(b)
-
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-		sessNum := baseSessNum * i * gamma
-
-		circuit.MaxSession = sessNum
-
-		rl := EmptyRevocationList(basePeriodNum, baseNymNum)
-		benchmarkNonRevocationScale(sessNum, rl, name, b)
-	}
-
-}
-
-func benchmarkNonRevocationScale(param int, rl zkbanw.RevocationList, name string, b usefulbench.Benchmarker) {
-	params := test.PrepareParams()
-	benchmarkNonRevocation(&params, rl, b, name, fmt.Sprintf("-%d", param))
 }

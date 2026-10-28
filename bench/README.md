@@ -7,7 +7,6 @@
 
 go run ./latency/baseline
 go run ./latency/scale
-go run ./latency/casestudy
 
 # if want to use go test
 # go test --bench ^BenchmarkBaselineRun$ . -timeout 0 -benchtime 5x
@@ -16,5 +15,4 @@ go run ./latency/casestudy
 # Storage 
 
 go run ./storage/baseline
-go run ./storage/scale
 ```

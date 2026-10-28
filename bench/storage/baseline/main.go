@@ -9,11 +9,11 @@ import (
 
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/bench/storage"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/test"
 	"github.com/akakou/zk-ban/witness"
 )
 
-const KAPPA = 30
 const LAMBDA = 32768
 
 func main() {
@@ -33,7 +33,7 @@ func main() {
 	storage.StoreBufSize("gsk", "baseline", "baseline", gsk.Bytes(), result)
 	storage.StoreBufSize("gpk", "baseline", "baseline", gpk.Bytes(), result)
 
-	rl := test.EmptyUniformRevocationList(KAPPA, LAMBDA)
+	rl := test.EmptyRevocationList()
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
@@ -54,8 +54,7 @@ func main() {
 	test.PanicIfErr(err)
 	storage.StoreBufSize("cred", "baseline", "baseline", cred.Signature, result)
 
-	rlSize := rl.Sizes()
-	nyms := test.EmptyRevokedNyms(rlSize)
+	nyms := test.EmptyRevokedNyms(LAMBDA)
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
@@ -84,31 +83,17 @@ func main() {
 }
 
 func benchBasicNonRevocationProof(root string, result storage.Result) {
-	kappas := []int{KAPPA / 2, KAPPA, KAPPA * 2}
-	lambdas := []int{LAMBDA / 2, LAMBDA, LAMBDA * 2}
+	basePeriods, baseSessions := core.MaxPeriod, core.MaxSession
+	defer func() {
+		core.MaxPeriod, core.MaxSession = basePeriods, baseSessions
+	}()
 
-	rlMakers := []func(int, int) witness.RevocationListSize{
-		witness.MakeUniformRLSizeFromTotal,
-	}
-
-	rlMakerTags := []string{
-		"uniform",
-	}
-	count := 0
-
-	for _, kappa := range kappas {
-		for _, lambda := range lambdas {
-			for i, rlMaker := range rlMakers {
-				runtime.GC()
-
-				count++
-				tag := rlMakerTags[i]
-				rlSize := rlMaker(kappa, lambda)
-				name := fmt.Sprintf("%d-%d-%s", kappa, lambda, tag)
-
-				storage.BenchNonRevocation(rlSize, root, name, name, result)
-				fmt.Printf("%d/%d is done...", count, len(kappas)*len(lambdas)*len(rlMakers))
-			}
+	for _, periods := range []int{basePeriods / 2, basePeriods, basePeriods * 2} {
+		for _, sessions := range []int{max(baseSessions/2, 1), baseSessions, baseSessions * 2} {
+			runtime.GC()
+			core.MaxPeriod, core.MaxSession = periods, sessions
+			name := fmt.Sprintf("%d-%d", periods, sessions)
+			storage.BenchNonRevocation(root, name, name, result)
 		}
 	}
 }

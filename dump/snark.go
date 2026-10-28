@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
@@ -45,8 +46,8 @@ func MakeUpdateCircuit() ([]byte, []byte, error) {
 	return Prepare(&circuit.UpdateCircuit{})
 }
 
-func MakeNonRevocationCircuit(rlSize witness.RevocationListSize, gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
-	rl := witness.EmptyRevocationList(rlSize)
+func MakeNonRevocationCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
+	rl := witness.EmptyRevocationList()
 
 	cc, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
 	if err != nil {
@@ -55,7 +56,7 @@ func MakeNonRevocationCircuit(rlSize witness.RevocationListSize, gpk *witness.Gr
 
 	verifier := snark.SizedSnarkVerifier{
 		VerifyKey: &cc.VerifyKey,
-		RLSize:    rlSize,
+		RLSize:    [2]int{core.MaxPeriod, core.MaxSession},
 	}
 
 	verifierBuf, err := json.Marshal(&verifier)
