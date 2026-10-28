@@ -37,7 +37,7 @@ func main() {
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
-	storage.StoreCircuitObjectSize("non-revocation", "baseline", nonRevocationCircuit, result)
+	storage.StoreCircuitObjectSize("non-revocation", "baseline", nonRevocationCircuit.SnarkParams, result)
 	for _, kind := range []string{"cs", "pk", "vk"} {
 		total := result["baseline"]["sign-only"][kind] + result["baseline"]["non-revocation"][kind]
 		storage.StoreSize(kind, "sign", "baseline", total, result)
@@ -57,20 +57,20 @@ func main() {
 	nyms := test.EmptyRevokedNyms(LAMBDA)
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
-	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, nil)
 	test.PanicIfErr(err)
 
-	req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+	req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, nil)
 	test.PanicIfErr(err)
 
 	storage.StoreBufSize("sigma", "baseline", "baseline", signature.Commit.Sigma.Bytes(), result)
 	storage.StoreBufSize("nym", "baseline", "baseline", signature.Commit.Nym.Bytes(), result)
-	storage.StoreWritableSize("sign-only proof", "baseline", "baseline", signature.Proof, result)
-	storage.StoreWritableSize("update-only proof", "baseline", "baseline", req.Proof, result)
-	storage.StoreWritableSize("non-revocation proof", "baseline", "baseline", signature.NonRevocationProof, result)
-	proofSizes := result["baseline"]["baseline"]
-	storage.StoreSize("sign proof", "baseline", "baseline", proofSizes["sign-only proof"]+proofSizes["non-revocation proof"], result)
-	storage.StoreSize("update proof", "baseline", "baseline", proofSizes["update-only proof"]+proofSizes["non-revocation proof"], result)
+	signProof, err := json.Marshal(signature.Proof)
+	test.PanicIfErr(err)
+	updateProof, err := json.Marshal(req.Proof)
+	test.PanicIfErr(err)
+	storage.StoreBufSize("sign proof", "baseline", "baseline", signProof, result)
+	storage.StoreBufSize("update proof", "baseline", "baseline", updateProof, result)
 
 	benchBasicNonRevocationProof("baseline-circuit", result)
 

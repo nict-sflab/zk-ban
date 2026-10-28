@@ -22,6 +22,7 @@ func Prepare[T frontend.Circuit](c T) ([]byte, []byte, error) {
 	}
 
 	prover := snark.SnarkProver{
+		VerifyKey:        cc.VerifyKey,
 		ConstraintSystem: cc.ConstraintSystem,
 		ProveKey:         cc.ProveKey,
 	}
@@ -47,9 +48,7 @@ func MakeUpdateCircuit() ([]byte, []byte, error) {
 }
 
 func MakeNonRevocationCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
-	rl := witness.EmptyRevocationList()
-
-	cc, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
+	cc, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -65,6 +64,7 @@ func MakeNonRevocationCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, erro
 	}
 
 	prover := snark.SnarkProver{
+		VerifyKey:        cc.VerifyKey,
 		ConstraintSystem: cc.ConstraintSystem,
 		ProveKey:         cc.ProveKey,
 	}

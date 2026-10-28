@@ -45,7 +45,7 @@ func (params *TestParams) Signer() *witness.Signer {
 	return &signer
 }
 
-func PrepareCircuit(rl witness.RevocationList, gpk *witness.GroupPublicKey) (*snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams) {
+func PrepareCircuit(rl witness.RevocationList, gpk *witness.GroupPublicKey) (*snark.SnarkParams, *snark.SnarkParams, *snark.SnarkParams, *snark.NonRevocationParams) {
 	var err error
 	var joinSnark *snark.SnarkParams = nil
 	var signSnark *snark.SnarkParams = nil
@@ -58,10 +58,12 @@ func PrepareCircuit(rl witness.RevocationList, gpk *witness.GroupPublicKey) (*sn
 
 	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 	PanicIfErr(err)
-	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
+	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
 	PanicIfErr(err)
 
-	return joinSnark, signSnark, updateSnark, nonRevocationSnark
+	nr, err := snark.NewNonRevocationParams(nonRevocationSnark, len(rl.Entries))
+	PanicIfErr(err)
+	return joinSnark, signSnark, updateSnark, nr
 }
 
 type fileReader struct{}
@@ -70,18 +72,20 @@ func (*fileReader) ReadFile(name string) ([]byte, error) {
 	return os.ReadFile(name)
 }
 
-func PrepareUpdateKey(_ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
-	rl := witness.EmptyRevocationList()
+func PrepareUpdateKey(_ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.NonRevocationParams, *snark.SizedSnarkVerifier) {
 	updateSnark, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 	PanicIfErr(err)
-	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(rl, gpk))
+	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
 
 	PanicIfErr(err)
 
-	return updateSnark.Prover(), nonRevocationSnark.Prover(), &snark.SizedSnarkVerifier{
-		RLSize:                 [2]int{core.MaxPeriod, core.MaxSession},
-		VerifyKey:              &updateSnark.VerifyKey,
-		NonRevocationVerifyKey: &nonRevocationSnark.VerifyKey,
+	nr, err := snark.NewNonRevocationParams(nonRevocationSnark, core.MaxPeriod)
+	PanicIfErr(err)
+	return updateSnark.Prover(), nr, &snark.SizedSnarkVerifier{
+		NonRevocationAggregationKey: nr.VerifyKey,
+		RLSize:                      [2]int{core.MaxPeriod, core.MaxSession},
+		VerifyKey:                   &updateSnark.VerifyKey,
+		NonRevocationVerifyKey:      &nonRevocationSnark.VerifyKey,
 	}
 }
 
@@ -94,16 +98,19 @@ func PrepareKeyIfNotExist(name string, gpk *witness.GroupPublicKey) {
 	metadata, err := load.LoadGroupManagerMetadata(name)
 	_, nonRevocationErr := os.Stat(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil))
 	fixedKey, fixedKeyErr := os.ReadFile(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil) + ".gpk")
-	if err != nil || *metadata != (witness.RevocationListSize{core.MaxPeriod, core.MaxSession}) || nonRevocationErr != nil || fixedKeyErr != nil || !bytes.Equal(fixedKey, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...)) {
+	if err != nil || metadata[1] != core.MaxSession || nonRevocationErr != nil || fixedKeyErr != nil || !bytes.Equal(fixedKey, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...)) {
 		fmt.Println("compile")
 		dump.DumpUpdateKeys(name, gpk, dump.DumpUnsafeKeys)
 	} else {
 		fmt.Println("compile skip")
+		if metadata[0] != core.MaxPeriod {
+			dump.DumpMetadata(name)
+		}
 	}
 
 }
 
-func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.SnarkProver, *snark.SizedSnarkVerifier) {
+func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.SnarkProver, *snark.NonRevocationParams, *snark.SizedSnarkVerifier) {
 	dump.KeyPath = TestKeyPath
 	PrepareKeyIfNotExist(name, gpk)
 
@@ -115,7 +122,12 @@ func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.Sn
 	vk, err := load.LoadGroupManagerUpdateKey(name)
 	PanicIfErr(err)
 
-	return pk, nr, vk
+	params, err := snark.NewNonRevocationParams(&snark.SnarkParams{
+		ConstraintSystem: nr.ConstraintSystem, ProveKey: nr.ProveKey, VerifyKey: *vk.NonRevocationVerifyKey,
+	}, core.MaxPeriod)
+	PanicIfErr(err)
+	vk.NonRevocationAggregationKey = params.VerifyKey
+	return pk, params, vk
 }
 
 func PrepareParams() TestParams {

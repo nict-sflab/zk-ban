@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	"github.com/akakou/zk-ban/core"
-	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
@@ -15,33 +14,28 @@ import (
 )
 
 // Bump this when the circuit changes to invalidate cached setup keys.
-const NonRevocationCircuitVersion byte = 1
+const NonRevocationCircuitVersion byte = 5
 
 type NonRevocationCircuit struct {
-	UserSecretKey frontend.Variable `gnark:",secret"`
-	Tag           frontend.Variable `gnark:",secret"`
-	Period        frontend.Variable `gnark:",secret"`
-	Credential    eddsa.Signature   `gnark:",secret"`
+	// This first public wire is hidden by HICIAP and shared across periods.
+	UserSecretKey frontend.Variable `gnark:",public"`
 
-	Binder         frontend.Variable `gnark:",public"`
-	GroupPublicKey eddsa.PublicKey   `gnark:",public"`
-	RevocationList RevocationList
+	RevocationEntry RevocationEntry
 
-	fixedGroupPublicKey eddsa.PublicKey `gnark:"-"`
+	GroupPublicKey eddsa.PublicKey `gnark:"-"`
 }
 
-func NewNonRevocationCircuit(rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) *NonRevocationCircuit {
-	circuit := &NonRevocationCircuit{RevocationList: NewRevocationListAssigned(rl)}
-	circuit.fixedGroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+func NewNonRevocationCircuit(gpk *zkbanw.GroupPublicKey) *NonRevocationCircuit {
+	circuit := &NonRevocationCircuit{}
+	circuit.RevocationEntry.Accumulators = make([]Accumulator, core.MaxSession)
+	circuit.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
 	return circuit
 }
 
 func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
-	if circuit.fixedGroupPublicKey.A.X == nil || circuit.fixedGroupPublicKey.A.Y == nil {
+	if circuit.GroupPublicKey.A.X == nil || circuit.GroupPublicKey.A.Y == nil {
 		return errors.New("non-revocation circuit requires a fixed group public key")
 	}
-	api.AssertIsEqual(circuit.GroupPublicKey.A.X, circuit.fixedGroupPublicKey.A.X)
-	api.AssertIsEqual(circuit.GroupPublicKey.A.Y, circuit.fixedGroupPublicKey.A.Y)
 	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
 	if err != nil {
 		return err
@@ -49,52 +43,38 @@ func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
 	sharedCurve := &signatureCurve{
 		Curve: curve,
 		base:  signatureTable(curve, twistededwards.Point{X: curve.Params().Base[0], Y: curve.Params().Base[1]}),
-		key:   signatureTable(curve, curve.Neg(circuit.fixedGroupPublicKey.A)),
+		key:   signatureTable(curve, curve.Neg(circuit.GroupPublicKey.A)),
 	}
-	if err := authCredential(sharedCurve, circuit.UserSecretKey, circuit.Credential, circuit.Period, circuit.fixedGroupPublicKey); err != nil {
-		return err
-	}
-	hash, err := snark.CircuitHash(api, circuit.Period, circuit.Tag, circuit.UserSecretKey)
-	if err != nil {
-		return err
-	}
-	api.AssertIsEqual(hash, circuit.Binder)
-	return circuit.RevocationList.CheckRevocation(circuit.UserSecretKey, circuit.fixedGroupPublicKey, sharedCurve)
+	return circuit.RevocationEntry.CheckRevocation(circuit.UserSecretKey, circuit.GroupPublicKey, sharedCurve)
 }
 
-func NewNonRevocationWitness(hash *primitives.BigInt, tag int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) (witness.Witness, error) {
+func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry) (witness.Witness, error) {
 	assign := &NonRevocationCircuit{
-		UserSecretKey: signer.UserSecretKey.Number.Int,
-		Period:        signer.Period, Tag: tag, Binder: hash.Int,
-		RevocationList: NewRevocationListAssigned(rl),
+		UserSecretKey:   usk.Number.Int,
+		RevocationEntry: NewRevocationEntryAssigned(entry),
 	}
-	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
-	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
-	for i := range core.MaxPeriod {
-		entry := rl.Entries[i]
-
-		for counter := range core.MaxSession {
-			nym, err := signer.UserSecretKey.PseudoRandom(entry.Period.Int64(), int64(counter))
-			if err != nil {
-				return nil, err
-			}
-			j := sort.Search(len(entry.Accumulators), func(j int) bool {
-				return entry.Accumulators[j].Right.Cmp(&nym.Int) >= 0
-			})
-			accumulator := entry.Accumulators[j]
-			assigned := &assign.RevocationList.Entries[i].Accumulators[counter]
-			assigned.Left = accumulator.Left.Int
-			assigned.Right = accumulator.Right.Int
-			assigned.Signature.Assign(snark.TwistededwardsCurve, accumulator.Signature)
+	for counter := range assign.RevocationEntry.Accumulators {
+		nym, err := usk.PseudoRandom(entry.Period.Int64(), int64(counter))
+		if err != nil {
+			return nil, err
 		}
+		j := sort.Search(len(entry.Accumulators), func(j int) bool {
+			return entry.Accumulators[j].Right.Cmp(&nym.Int) >= 0
+		})
+		if j == len(entry.Accumulators) {
+			return nil, errors.New("missing non-revocation accumulator")
+		}
+		accumulator := entry.Accumulators[j]
+		assigned := &assign.RevocationEntry.Accumulators[counter]
+		assigned.Left, assigned.Right = accumulator.Left.Int, accumulator.Right.Int
+		assigned.Signature.Assign(snark.TwistededwardsCurve, accumulator.Signature)
 	}
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }
 
-func NewPublicNonRevocationWitness(hash *primitives.BigInt, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey) (witness.Witness, error) {
+func NewPublicNonRevocationWitness(entry zkbanw.RevocationEntry) (witness.Witness, error) {
 	assign := &NonRevocationCircuit{
-		Binder: hash.Int, RevocationList: NewRevocationListAssigned(rl),
+		UserSecretKey: 0, RevocationEntry: NewRevocationEntryAssigned(entry),
 	}
-	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 }

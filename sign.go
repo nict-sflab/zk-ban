@@ -1,20 +1,21 @@
 package zkban
 
 import (
+	"github.com/akakou/hiciap/hiciap"
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
 )
 
 type Signature struct {
-	Commit             *zkbanw.SignCommit
-	Proof              groth16.Proof
-	NonRevocationProof groth16.Proof
+	Commit *zkbanw.SignCommit
+	Proof  *hiciap.LinkedProof
 }
 
-func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover, nonRevocationProver *snark.SnarkProver) (*Signature, error) {
+func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, nonRevocationProver *snark.NonRevocationParams, cache *NonRevocationCache) (*Signature, error) {
 	r := primitives.RandBigInt()
 
 	comm, err := signer.CommitSign(m, r, counter)
@@ -32,26 +33,30 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 		return nil, err
 	}
 
-	nonRevocationProof, err := ProveNonRevocation(comm.Nym, counter, signer, rl, gpk, nonRevocationProver)
+	public, err := wit.Public()
+	if err != nil {
+		return nil, err
+	}
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, nonRevocationProver, cache)
 	if err != nil {
 		return nil, err
 	}
 	signature := Signature{
-		Commit:             comm,
-		Proof:              proof,
-		NonRevocationProof: nonRevocationProof,
+		Commit: comm,
+		Proof:  linked,
 	}
 	return &signature, nil
 }
 
-func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey, nonRevocationVerifyKey groth16.VerifyingKey) error {
-	pubWit, err := circuit.NewPublicSignWitness(m, 0, signature.Commit, period, gpk)
+func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, nonRevocationVerifyKey *snark.NonRevocationVerifyingKey) error {
+	pubWit, err := circuit.NewPublicSignWitness(m, signature.Commit, period, gpk)
 	if err != nil {
 		return err
 	}
 
-	if err = groth16.Verify(signature.Proof, verifyKey, pubWit); err != nil {
+	prepared, err := PrepareNonRevocation(rl, nonRevocationVerifyKey)
+	if err != nil {
 		return err
 	}
-	return VerifyNonRevocation(signature.NonRevocationProof, signature.Commit.Nym, rl, gpk, nonRevocationVerifyKey)
+	return prepared.VerifyLinked(signature.Proof, pubWit.Vector().(fr.Vector)[1:], verifyKey)
 }

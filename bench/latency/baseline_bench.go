@@ -16,8 +16,8 @@ import (
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/test"
 	zkbanw "github.com/akakou/zk-ban/witness"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
-	"github.com/consensys/gnark/frontend"
 )
 
 var BaseSubRevocation = 32768
@@ -124,8 +124,9 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 
 		b.Run("baseline--auth-precomputes", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				wit, err := circuit.NewPublicSignWitness(params.M, 0, commit, params.Period, params.GPK)
+				wit, err := circuit.NewPublicSignWitness(params.M, commit, params.Period, params.GPK)
 				test.PanicIfErr(err)
+				wit.Vector().(fr.Vector)[0].SetBigInt(&params.USK.Number.Int)
 				_, err = vk.PreparePublicInputs(wit)
 				test.PanicIfErr(err)
 			}
@@ -137,8 +138,9 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 		test.PanicIfErr(err)
 		b.Run("baseline--auth-verify", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				wit, err := circuit.NewPublicSignWitness(params.M, 0, commit, params.Period, params.GPK)
+				wit, err := circuit.NewPublicSignWitness(params.M, commit, params.Period, params.GPK)
 				test.PanicIfErr(err)
+				wit.Vector().(fr.Vector)[0].SetBigInt(&params.USK.Number.Int)
 				test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
 			}
 		})
@@ -193,6 +195,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 			for b.Loop() {
 				wit, err := circuit.NewPublicUpdateCircuitWitness(params.NextPeriod, publicKey, ticket, params.Period, params.GPK)
 				test.PanicIfErr(err)
+				wit.Vector().(fr.Vector)[0].SetBigInt(&params.USK.Number.Int)
 				_, err = vk.PreparePublicInputs(wit)
 				test.PanicIfErr(err)
 			}
@@ -206,6 +209,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 			for b.Loop() {
 				wit, err := circuit.NewPublicUpdateCircuitWitness(params.NextPeriod, publicKey, ticket, params.Period, params.GPK)
 				test.PanicIfErr(err)
+				wit.Vector().(fr.Vector)[0].SetBigInt(&params.USK.Number.Int)
 				test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
 			}
 		})
@@ -241,20 +245,9 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 		})
 	}
 
-	vk, err := gnarkprecomputes.FromBLS12381GnarkKey(
-		*verifier.NonRevocationVerifyKey,
-		&precomputes.NonRevocationCircuit{},
-	)
-	test.PanicIfErr(err)
-
-	hashTag := int64(zkbanw.ONE_TIME_TICKET)
-	ticket, err := params.USK.OneTimeTicket(params.Period)
-	test.PanicIfErr(err)
-	binding := ticket.Number
-
 	b.Run(tag+"-prove"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			_, err := zkban.ProveNonRevocation(binding, hashTag, params.Signer(), rl, params.GPK, prover)
+			_, err := zkban.ProveNonRevocation(params.USK, rl, prover, nil)
 			test.PanicIfErr(err)
 		}
 	})
@@ -263,34 +256,20 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 		return
 	}
 
-	proof, err := zkban.ProveNonRevocation(binding, hashTag, params.Signer(), rl, params.GPK, prover)
+	proof, err := zkban.ProveNonRevocation(params.USK, rl, prover, nil)
 	test.PanicIfErr(err)
 
 	b.Run(tag+"-precomputes"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			wit, err := circuit.NewPublicNonRevocationWitness(binding, rl, params.GPK)
-			test.PanicIfErr(err)
-			_, err = vk.PreparePublicInputs(wit)
+			_, err := zkban.PrepareNonRevocation(rl, verifier.NonRevocationAggregationKey)
 			test.PanicIfErr(err)
 		}
 	})
-
-	pubWit, err := circuit.NewPublicNonRevocationWitness(binding, rl, params.GPK)
+	prepared, err := zkban.PrepareNonRevocation(rl, verifier.NonRevocationAggregationKey)
 	test.PanicIfErr(err)
-	prepared, err := vk.PreparePublicInputs(pubWit)
-	test.PanicIfErr(err)
-
 	b.Run(tag+"-verify"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			// The revocation list has already been precomputed.
-			assign := &circuit.NonRevocationCircuit{
-				Binder:         binding.Int,
-				RevocationList: circuit.RevocationList{Version: 0},
-			}
-			assign.GroupPublicKey.A.X, assign.GroupPublicKey.A.Y = 0, 0
-			wit, err := frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
-			test.PanicIfErr(err)
-			test.PanicIfErr(vk.VerifyPrepared(proof, wit, prepared))
+			test.PanicIfErr(prepared.Verify(proof))
 		}
 	})
 }

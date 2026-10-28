@@ -1,6 +1,7 @@
 package test
 
 import (
+	"slices"
 	"sort"
 	"testing"
 
@@ -17,13 +18,13 @@ func TestAll(t *testing.T) {
 	params := PrepareParams()
 
 	proveFailedMessage := " is not satisfied:"
-	verifyFailedMessage := "pairing doesn't match"
 
 	rl := EmptyRevocationList()
 	nyms := EmptyRevokedNyms(core.MaxPeriod)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	assert.NoError(err)
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := PrepareCircuit(rl, params.GPK)
+	cache := &zkban.NonRevocationCache{}
 
 	var signature *zkban.Signature
 	t.Run("join req", func(t *testing.T) {
@@ -34,7 +35,7 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("sign", func(t *testing.T) {
-		signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+		signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
 
 		err = signature.Verify(params.M, params.Period, rl, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -42,7 +43,7 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("sign-precomputes", func(t *testing.T) {
-		signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+		signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
 
 		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -55,20 +56,20 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("sign-fail", func(t *testing.T) {
-		signature, err = zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+		signature, err = zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
 
 		err = signature.Verify(primitives.NewBigInt(100000000), params.Period, rl, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
-		assert.ErrorContains(err, verifyFailedMessage)
+		assert.Error(err)
 	})
 
 	t.Run("sign-counter-max-fail", func(t *testing.T) {
-		_, err = zkban.Sign(params.M, int64(core.MaxSession), params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit.Prover())
+		_, err = zkban.Sign(params.M, int64(core.MaxSession), params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.ErrorContains(err, proveFailedMessage)
 	})
 
 	t.Run("update", func(t *testing.T) {
-		req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+		req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
 
 		err = req.Verify(params.NextPeriod, params.Period, rl, params.GPK, updateCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -76,7 +77,7 @@ func TestAll(t *testing.T) {
 	})
 
 	t.Run("update-precomputes", func(t *testing.T) {
-		req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+		req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
 
 		vk, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -85,7 +86,7 @@ func TestAll(t *testing.T) {
 		prepared, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 		assert.NoError(err)
 
-		err = vk.VerifyPrepared(*prepared, req, params.NextPeriod, params.Period)
+		err = vk.VerifyPrepared(*prepared, req)
 		assert.NoError(err)
 	})
 
@@ -99,7 +100,7 @@ func TestAll(t *testing.T) {
 		})
 		rl, err := params.GSK.GenerateRL(rl, nyms, 2)
 		assert.NoError(err)
-		_, err = zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+		_, err = zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.ErrorContains(err, proveFailedMessage)
 	})
 
@@ -109,7 +110,7 @@ func TestAll(t *testing.T) {
 			nyms := EmptyRevokedNyms(core.MaxPeriod)
 			rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 			assert.NoError(err)
-			req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+			req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, cache)
 			assert.NoError(err, proveFailedMessage)
 
 			rl.Entries[periodIndex].Period = primitives.NewBigInt(params.Period)
@@ -123,11 +124,11 @@ func TestAll(t *testing.T) {
 			vk, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
 			assert.NoError(err, proveFailedMessage)
 
-			cache, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
+			prepared, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 			assert.NoError(err, proveFailedMessage)
 
-			err = vk.VerifyPrepared(*cache, req, params.NextPeriod, params.Period)
-			assert.ErrorContains(err, verifyFailedMessage)
+			err = vk.VerifyPrepared(*prepared, req)
+			assert.Error(err)
 		}
 
 		test(0)
@@ -146,10 +147,8 @@ func TestAll(t *testing.T) {
 		updated, err := params.GSK.GenerateRL(input, nyms, 2)
 		assert.NoError(err)
 		assert.Error(signature.Verify(params.M, params.Period, updated, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey))
-		proof, err := zkban.ProveNonRevocation(signature.Commit.Nym, params.CNT, params.Signer(), updated, params.GPK, nonRevocationCircuit.Prover())
+		refreshed, err := zkban.Sign(params.M, params.CNT, params.Signer(), updated, params.GPK, signCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
-		refreshed := *signature
-		refreshed.NonRevocationProof = proof
 		assert.NoError(refreshed.Verify(params.M, params.Period, updated, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey))
 
 		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -157,7 +156,7 @@ func TestAll(t *testing.T) {
 		prepared, err := vk.PrecomputeVerify(params.Period, updated, params.GPK)
 		assert.NoError(err)
 		assert.Error(vk.VerifyPrepared(*prepared, params.M, signature))
-		assert.NoError(vk.VerifyPrepared(*prepared, params.M, &refreshed))
+		assert.NoError(vk.VerifyPrepared(*prepared, params.M, refreshed))
 	})
 
 	t.Run("wrong-group-key", func(t *testing.T) {
@@ -173,7 +172,10 @@ func TestAll(t *testing.T) {
 
 	t.Run("missing-non-revocation-proof", func(t *testing.T) {
 		incomplete := *signature
-		incomplete.NonRevocationProof = nil
+		proof := *signature.Proof
+		proof.Proofs = slices.Clone(signature.Proof.Proofs)
+		proof.Proofs[1] = nil
+		incomplete.Proof = &proof
 		assert.Error(incomplete.Verify(params.M, params.Period, rl, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey))
 		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
 		assert.NoError(err)
@@ -181,14 +183,14 @@ func TestAll(t *testing.T) {
 		assert.NoError(err)
 		assert.Error(vk.VerifyPrepared(*prepared, params.M, &incomplete))
 
-		request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit.Prover())
+		request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, cache)
 		assert.NoError(err)
-		request.NonRevocationProof = nil
+		request.Proof.Proofs[1] = nil
 		assert.Error(request.Verify(params.NextPeriod, params.Period, rl, params.GPK, updateCircuit.VerifyKey, nonRevocationCircuit.VerifyKey))
 		updateVK, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
 		assert.NoError(err)
 		updatePrepared, err := updateVK.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 		assert.NoError(err)
-		assert.Error(updateVK.VerifyPrepared(*updatePrepared, request, params.NextPeriod, params.Period))
+		assert.Error(updateVK.VerifyPrepared(*updatePrepared, request))
 	})
 }

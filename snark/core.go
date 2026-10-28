@@ -22,17 +22,20 @@ func (params *SnarkParams) Prover() *SnarkProver {
 	return &SnarkProver{
 		ConstraintSystem: params.ConstraintSystem,
 		ProveKey:         params.ProveKey,
+		VerifyKey:        params.VerifyKey,
 	}
 }
 
 type SnarkProver struct {
+	VerifyKey        groth16.VerifyingKey
 	ConstraintSystem constraint.ConstraintSystem
 	ProveKey         groth16.ProvingKey
 }
 
 type SizedSnarkVerifier struct {
-	VerifyKey              *groth16.VerifyingKey
-	NonRevocationVerifyKey *groth16.VerifyingKey
-	RLSize                 [2]int
-	Name                   string
+	VerifyKey                   *groth16.VerifyingKey
+	NonRevocationVerifyKey      *groth16.VerifyingKey
+	NonRevocationAggregationKey *NonRevocationVerifyingKey
+	RLSize                      [2]int
+	Name                        string
 }

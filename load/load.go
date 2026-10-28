@@ -69,7 +69,12 @@ func LoadUserKey(name, protocol string) (*snark.SnarkProver, error) {
 		return nil, err
 	}
 
+	vk, err := LoadGroupManagerKey(name, protocol)
+	if err != nil {
+		return nil, err
+	}
 	prover := snark.SnarkProver{
+		VerifyKey:        *vk,
 		ConstraintSystem: cs,
 		ProveKey:         key,
 	}

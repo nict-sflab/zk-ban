@@ -12,7 +12,8 @@ import (
 )
 
 type SignCircuit struct {
-	UserSecretKey  frontend.Variable `gnark:",secret"`
+	UserSecretKey  frontend.Variable `gnark:",public"`
+	Credential     eddsa.Signature   `gnark:",secret"`
 	Random         frontend.Variable `gnark:",secret"`
 	Counter        frontend.Variable `gnark:",secret"`
 	Nym            frontend.Variable `gnark:",public"`
@@ -23,6 +24,17 @@ type SignCircuit struct {
 }
 
 func (circuit *SignCircuit) Define(api frontend.API) error {
+	err := authCredential(
+		api,
+		circuit.UserSecretKey,
+		circuit.Credential,
+		circuit.Period,
+		circuit.GroupPublicKey)
+
+	if err != nil {
+		return err
+	}
+
 	signature, err := snark.CircuitHash(api, circuit.Message, circuit.Random, circuit.UserSecretKey)
 	if err != nil {
 		return err
@@ -53,23 +65,13 @@ func NewSignWitness(m, r *primitives.BigInt, counter int64, commit *zkbanw.SignC
 	}
 
 	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
 
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }
 
-func NewPublicSignWitness(m *primitives.BigInt, counter int64, commit *zkbanw.SignCommit, period int64, gpk *zkbanw.GroupPublicKey) (witness.Witness, error) {
-	wit, err := NewSignWitness(m, primitives.NewBigInt(0), counter, commit, &zkbanw.Signer{
-		UserSecretKey: &zkbanw.UserSecretKey{
-			primitives.NewBigInt(0),
-		},
-		Credential: &zkbanw.Credential{
-			Signature: make([]byte, 32),
-		},
-		Period: period,
-	}, gpk)
-	if err != nil {
-		return nil, err
-	}
-
-	return wit.Public()
+func NewPublicSignWitness(m *primitives.BigInt, commit *zkbanw.SignCommit, period int64, gpk *zkbanw.GroupPublicKey) (witness.Witness, error) {
+	assign := &SignCircuit{UserSecretKey: 0, Nym: commit.Nym.Int, Signature: commit.Sigma.Int, Message: m.Int, Period: period}
+	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	return frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 }

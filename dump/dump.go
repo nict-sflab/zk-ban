@@ -126,7 +126,7 @@ func DumpUpdateKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys)
 }
 
 func DumpNonRevocationKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
-	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(witness.EmptyRevocationList(), gpk))
+	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
 	if err != nil {
 		log.Fatalf("init non-revocation snark: %v", err)
 	}

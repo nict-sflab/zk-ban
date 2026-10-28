@@ -11,9 +11,11 @@ import (
 
 type RevocationList struct {
 	Version uint64
-	Entries []RevokedNymsPerPeriod
+	Period  uint64
+	Entries []RevocationEntry
 }
-type RevokedNymsPerPeriod struct {
+type RevocationEntry struct {
+	Version      uint64
 	Period       *primitives.BigInt
 	Accumulators []Accumulator
 }
@@ -31,10 +33,10 @@ var MimcInitBigInt = func() *primitives.BigInt {
 func EmptyRevocationList() RevocationList {
 	rl := RevocationList{}
 
-	for _ = range core.MaxPeriod {
+	for range core.MaxPeriod {
 		accumulators := make([]Accumulator, core.MaxSession)
 		period := primitives.NewBigInt(20000101)
-		entry := RevokedNymsPerPeriod{
+		entry := RevocationEntry{
 			Period:       period,
 			Accumulators: accumulators,
 		}

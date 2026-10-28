@@ -1,17 +1,15 @@
 package circuit
 
 import (
-	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
 	"github.com/consensys/gnark/frontend"
-	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
 type UpdateCircuit struct {
-	UserSecretKey  frontend.Variable `gnark:",secret"`
+	UserSecretKey  frontend.Variable `gnark:",public"`
 	Credential     eddsa.Signature   `gnark:",secret"`
 	CurrentInfo    PublicKeyAuthInfo
 	NextInfo       PublicKeyAuthInfo
@@ -19,11 +17,12 @@ type UpdateCircuit struct {
 }
 
 func (circuit *UpdateCircuit) Define(api frontend.API) error {
-	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
+	err := authCredential(api, circuit.UserSecretKey, circuit.Credential, circuit.CurrentInfo.Period, circuit.GroupPublicKey)
 	if err != nil {
 		return err
 	}
-	err = authCredential(&signatureCurve{Curve: curve}, circuit.UserSecretKey, circuit.Credential, circuit.CurrentInfo.Period, circuit.GroupPublicKey)
+
+	err = authPubKey(api, circuit.CurrentInfo, circuit.UserSecretKey, ONE_TIME_TICKET)
 	if err != nil {
 		return err
 	}
@@ -68,19 +67,11 @@ func NewPublicUpdateCircuitWitness(
 	lastPeriod int64,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
-	wit, err := NewUpdateCircuitWitness(nextPeriod, nextPublicKey, updateTicket, &zkbanw.Signer{
-		UserSecretKey: &zkbanw.UserSecretKey{
-			primitives.NewBigInt(0),
-		},
-		Credential: &zkbanw.Credential{
-			Signature: make([]byte, 32),
-		},
-		Period: lastPeriod,
-	}, gpk)
-
-	if err != nil {
-		return nil, err
+	assign := &UpdateCircuit{
+		UserSecretKey: 0,
+		CurrentInfo:   PublicKeyAuthInfo{UserPublicKey: updateTicket.Number.Int, Period: lastPeriod},
+		NextInfo:      PublicKeyAuthInfo{UserPublicKey: nextPublicKey.Number.Int, Period: nextPeriod},
 	}
-
-	return wit.Public()
+	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	return frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 }

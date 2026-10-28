@@ -17,6 +17,10 @@ func TestAuthIndex(t *testing.T) {
 	wit, err := frontend.NewWitness(
 		&precomputes.AuthCircuit{
 			circuit.SignCircuit{
+				Credential: eddsa.Signature{
+					R: twistededwards.Point{X: 0, Y: 0},
+					S: 0,
+				},
 				GroupPublicKey: eddsa.PublicKey{
 					A: twistededwards.Point{
 						X: 0,

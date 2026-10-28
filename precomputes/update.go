@@ -1,18 +1,16 @@
 package precomputes
 
 import (
-	gnarkprecomputes "github.com/akakou/gnark-precomputes"
+	"errors"
+	"slices"
+
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/circuit"
-	"github.com/akakou/zk-ban/primitives"
+	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
-	curve_bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
-	fr_bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
-	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
-	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards/eddsa"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
 	groth16_bls12381 "github.com/consensys/gnark/backend/groth16/bls12-381"
-	"github.com/consensys/gnark/backend/witness"
 	"github.com/consensys/gnark/frontend"
 )
 
@@ -21,126 +19,56 @@ type UpdateCircuit struct {
 }
 
 func (circuit *UpdateCircuit) NonPrecomputables() []int {
-	return []int{0, 2}
+	return []int{0, 1, 3}
 }
 
 func (circuit *UpdateCircuit) Define(api frontend.API) error {
 	return circuit.UpdateCircuit.Define(api)
 }
 
-type PreparedUpdateRequestVerifyingKey[
-	Vector any,
-	G1Jac any,
-	Proof any,
-] struct {
-	gnarkprecomputes.PreparedVerifyingKey[Vector, G1Jac, Proof]
-	nonRevocationKey preparedNonRevocationKey[Vector, G1Jac, Proof]
+type PreparedUpdateRequestVerifyingKey struct {
+	key              *groth16_bls12381.VerifyingKey
+	nonRevocationKey *snark.NonRevocationVerifyingKey
 }
 
-func NewUpdateVerificationKeyBLS12381(gk, nonRevocationKey groth16.VerifyingKey) (*PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof], error) {
-	vk, err := gnarkprecomputes.FromBLS12381GnarkKey(gk, &UpdateCircuit{})
-	if err != nil {
-		return nil, err
+func NewUpdateVerificationKeyBLS12381(gk groth16.VerifyingKey, nonRevocationKey *snark.NonRevocationVerifyingKey) (*PreparedUpdateRequestVerifyingKey, error) {
+	key, ok := gk.(*groth16_bls12381.VerifyingKey)
+	if !ok {
+		return nil, errors.New("HICIAP requires BLS12-381")
 	}
-
-	nr, err := gnarkprecomputes.FromBLS12381GnarkKey(nonRevocationKey, &NonRevocationCircuit{})
-	if err != nil {
-		return nil, err
-	}
-	return &PreparedUpdateRequestVerifyingKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{
-		PreparedVerifyingKey: vk,
-		nonRevocationKey:     preparedNonRevocationKey[fr_bls12381.Vector, *curve_bls12381.G1Jac, *groth16_bls12381.Proof]{nr},
-	}, nil
+	return &PreparedUpdateRequestVerifyingKey{key: key, nonRevocationKey: nonRevocationKey}, nil
 }
 
 // PrecomputeVerify must be called again when the periods, list, or group key change.
-func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) PrecomputeVerify(
+func (vk *PreparedUpdateRequestVerifyingKey) PrecomputeVerify(
 	next, current int64,
 	rl zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
-) (*PreparedInputs[G1Jac], error) {
-	pubWit, err := newPublicPrecomputationUpdateCircuitWitness(next, current, gpk)
+) (*PreparedInputs, error) {
+	assign := &circuit.UpdateCircuit{
+		UserSecretKey: 0,
+		CurrentInfo:   circuit.PublicKeyAuthInfo{UserPublicKey: 0, Period: current},
+		NextInfo:      circuit.PublicKeyAuthInfo{UserPublicKey: 0, Period: next},
+	}
+	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	pubWit, err := frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 	if err != nil {
 		return nil, err
 	}
 
-	prepare, err := vk.PreparePublicInputs(pubWit)
+	nr, err := zkban.PrepareNonRevocation(rl, vk.nonRevocationKey)
 	if err != nil {
 		return nil, err
 	}
-
-	nr, err := vk.nonRevocationKey.prepare(rl, gpk)
-	if err != nil {
-		return nil, err
-	}
-	return &PreparedInputs[G1Jac]{Protocol: prepare, NonRevocation: nr}, nil
+	return &PreparedInputs{Protocol: pubWit.Vector().(fr.Vector)[1:], NonRevocation: nr}, nil
 }
 
-func (vk *PreparedUpdateRequestVerifyingKey[Vector, G1Jac, Proof]) VerifyPrepared(
-	prepare PreparedInputs[G1Jac],
+func (vk *PreparedUpdateRequestVerifyingKey) VerifyPrepared(
+	prepare PreparedInputs,
 	updateRequest *zkban.UpdateRequest,
-	nextPeriod,
-	lastPeriod int64,
 ) error {
-	pubWit, err := newPublicPreparedUpdateCircuitWitness(nextPeriod, updateRequest.PublicKey, updateRequest.UpdateTicket, lastPeriod)
-	if err != nil {
-		return err
-	}
-
-	if err = vk.PreparedVerifyingKey.VerifyPrepared(updateRequest.Proof, pubWit, prepare.Protocol); err != nil {
-		return err
-	}
-	return vk.nonRevocationKey.verify(prepare.NonRevocation, updateRequest.NonRevocationProof, updateRequest.UpdateTicket.Number)
-}
-
-func newPublicPrecomputationUpdateCircuitWitness(
-	nextPeriod int64,
-	currentPeriod int64,
-	gpk *zkbanw.GroupPublicKey,
-) (witness.Witness, error) {
-	wit, err := circuit.NewUpdateCircuitWitness(nextPeriod,
-		&zkbanw.UserPublicKey{primitives.NewBigInt(0)},
-		&zkbanw.OneTimeTicket{primitives.NewBigInt(0)},
-		&zkbanw.Signer{
-			UserSecretKey: &zkbanw.UserSecretKey{
-				primitives.NewBigInt(0),
-			},
-			Credential: &zkbanw.Credential{
-				Signature: make([]byte, 32),
-			},
-			Period: currentPeriod,
-		}, gpk)
-
-	if err != nil {
-		return nil, err
-	}
-
-	return wit.Public()
-}
-
-func newPublicPreparedUpdateCircuitWitness(
-	nextPeriod int64,
-	nextPublicKey *zkbanw.UserPublicKey,
-	updateTicket *zkbanw.OneTimeTicket,
-	lastPeriod int64,
-) (witness.Witness, error) {
-	wit, err := circuit.NewUpdateCircuitWitness(nextPeriod, nextPublicKey, updateTicket, &zkbanw.Signer{
-		UserSecretKey: &zkbanw.UserSecretKey{
-			primitives.NewBigInt(0),
-		},
-		Credential: &zkbanw.Credential{
-			Signature: make([]byte, 32),
-		},
-		Period: lastPeriod,
-	}, &zkbanw.GroupPublicKey{
-		PublicKey: &eddsa.PublicKey{
-			A: twistededwards.NewPointAffine([4]uint64{}, [4]uint64{}),
-		},
-	})
-
-	if err != nil {
-		return nil, err
-	}
-
-	return wit.Public()
+	public := slices.Clone(prepare.Protocol)
+	public[0].SetBigInt(&updateRequest.UpdateTicket.Number.Int)
+	public[2].SetBigInt(&updateRequest.PublicKey.Number.Int)
+	return prepare.NonRevocation.VerifyLinked(updateRequest.Proof, public, vk.key)
 }
