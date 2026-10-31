@@ -7,7 +7,6 @@ replace github.com/akakou/gnark-precomputes => ../gnark-precomputes
 replace linkg16 => ../linkg16
 
 require (
-	github.com/akakou/gnark-precomputes v0.0.0-00010101000000-000000000000
 	github.com/consensys/gnark v0.16.4
 	github.com/consensys/gnark-crypto v0.22.0
 	github.com/stretchr/testify v1.12.1
