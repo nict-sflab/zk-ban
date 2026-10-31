@@ -8,7 +8,12 @@ import (
 )
 
 func boundedBits(api frontend.API, value frontend.Variable, bound *big.Int) []frontend.Variable {
-	result := bits.ToBinary(api, value, bits.WithUnconstrainedOutputs(), bits.OmitModulusCheck())
+	result := bits.ToBinary(api, value, bits.WithNbDigits(bound.BitLen()), bits.WithUnconstrainedOutputs(), bits.OmitModulusCheck())
+	nbBits := len(result)
+	// Pad with builder constants for gnark's field-width bound check.
+	for len(result) < api.Compiler().FieldBitLen() {
+		result = append(result, api.Add(0, 0))
+	}
 	api.Compiler().(interface {
 		MustBeLessOrEqCst([]frontend.Variable, *big.Int, frontend.Variable)
 	}).MustBeLessOrEqCst(result, bound, value)
@@ -16,5 +21,5 @@ func boundedBits(api frontend.API, value frontend.Variable, bound *big.Int) []fr
 	for _, bit := range result {
 		api.Compiler().MarkBoolean(bit)
 	}
-	return result
+	return result[:nbBits]
 }

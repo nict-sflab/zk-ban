@@ -2,10 +2,11 @@ package circuit
 
 import (
 	"github.com/akakou/zk-ban/core"
-	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
+	nativeposeidon2 "github.com/consensys/gnark-crypto/ecc/bls12-381/fr/poseidon2"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/std/algebra/native/twistededwards"
+	stdposeidon2 "github.com/consensys/gnark/std/permutation/poseidon2"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
@@ -24,12 +25,14 @@ func NewRevocationEntryAssigned(entry witness.RevocationEntry) RevocationEntry {
 
 func (rl RevocationEntry) CheckRevocation(usk frontend.Variable, gpk eddsa.PublicKey, curve twistededwards.Curve) error {
 	api := curve.API()
+	p := nativeposeidon2.GetDefaultParameters()
+	permutation, err := stdposeidon2.NewPoseidon2FromParameters(api, p.Width, p.NbFullRounds, p.NbPartialRounds)
+	if err != nil {
+		return err
+	}
+	prefix := permutation.Compress(0, rl.Period)
 	for counter, accumulator := range rl.Accumulators {
-		nym, err := snark.CircuitHash(api, rl.Period, counter, usk)
-		if err != nil {
-			return err
-		}
-
+		nym := permutation.Compress(permutation.Compress(prefix, counter), usk)
 		err = accumulator.Circuit(nym, rl.Period, rl.Version, gpk, curve)
 		if err != nil {
 			return err

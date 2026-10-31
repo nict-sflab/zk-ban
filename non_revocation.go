@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/akakou/hiciap/aggregate"
 	"github.com/akakou/hiciap/hiciap"
@@ -47,17 +48,38 @@ func ProveNonRevocationPeriods(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationLi
 		inputs[i][0].SetBigInt(&usk.Number.Int)
 		if cache.key == prover.ProveKey && i < len(cache.proofs) && slices.Equal(cache.inputs[i], inputs[i]) {
 			proofs[i] = cache.proofs[i]
-			continue
 		}
-		wit, err := circuit.NewNonRevocationWitness(usk, entry)
+	}
+	const parallelism = 4
+	proofErrors := make([]error, len(rl.Entries))
+	var wg sync.WaitGroup
+	for worker := 0; worker < min(parallelism, len(rl.Entries)); worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for i := worker; i < len(rl.Entries); i += parallelism {
+				if proofs[i] != nil {
+					continue
+				}
+				wit, err := circuit.NewNonRevocationWitness(usk, rl.Entries[i])
+				if err != nil {
+					proofErrors[i] = err
+					return
+				}
+				proof, err := groth16.Prove(prover.ConstraintSystem, prover.ProveKey, wit)
+				if err != nil {
+					proofErrors[i] = err
+					return
+				}
+				proofs[i] = proof.(*groth16bls.Proof)
+			}
+		}(worker)
+	}
+	wg.Wait()
+	for _, err := range proofErrors {
 		if err != nil {
 			return nil, err
 		}
-		proof, err := groth16.Prove(prover.ConstraintSystem, prover.ProveKey, wit)
-		if err != nil {
-			return nil, err
-		}
-		proofs[i] = proof.(*groth16bls.Proof)
 	}
 	cache.key, cache.inputs, cache.proofs = prover.ProveKey, inputs, slices.Clone(proofs)
 	return proofs, nil

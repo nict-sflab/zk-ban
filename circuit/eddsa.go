@@ -11,15 +11,17 @@ import (
 
 type signatureCurve struct {
 	twistededwards.Curve
-	base, key [][3]twistededwards.Point
+	base, key [][7]twistededwards.Point
 }
 
-func signatureTable(curve twistededwards.Curve, point twistededwards.Point) [][3]twistededwards.Point {
-	table := make([][3]twistededwards.Point, (curve.API().Compiler().FieldBitLen()+1)/2)
+func signatureTable(curve twistededwards.Curve, point twistededwards.Point) [][7]twistededwards.Point {
+	table := make([][7]twistededwards.Point, (curve.API().Compiler().FieldBitLen()+2)/3)
 	for i := range table {
-		double := curve.Double(point)
-		table[i] = [3]twistededwards.Point{point, double, curve.Add(point, double)}
-		point = curve.Double(double)
+		table[i][0] = point
+		for j := 1; j < len(table[i]); j++ {
+			table[i][j] = curve.Add(table[i][j-1], point)
+		}
+		point = curve.Double(curve.Double(curve.Double(point)))
 	}
 	return table
 }
@@ -32,7 +34,7 @@ func (c *signatureCurve) DoubleBaseScalarMul(p, q twistededwards.Point, s, h fro
 		sBits = append(sBits, 0)
 	}
 	if c.base != nil {
-		if len(hBits)%2 != 0 {
+		for len(hBits)%3 != 0 {
 			sBits, hBits = append(sBits, 0), append(hBits, 0)
 		}
 		var result twistededwards.Point
@@ -42,9 +44,26 @@ func (c *signatureCurve) DoubleBaseScalarMul(p, q twistededwards.Point, s, h fro
 				if j == 1 {
 					table = c.key[i]
 				}
-				point := twistededwards.Point{
-					X: api.Lookup2(digits[2*i], digits[2*i+1], 0, table[0].X, table[1].X, table[2].X),
-					Y: api.Lookup2(digits[2*i], digits[2*i+1], 1, table[0].Y, table[1].Y, table[2].Y),
+				b0, b1, b2 := digits[3*i], digits[3*i+1], digits[3*i+2]
+				b01 := api.Mul(b0, b1)
+				// Share the multilinear selector terms between both coordinates.
+				weights := [8]frontend.Variable{1, b0, b1, b01, b2, api.Mul(b0, b2), api.Mul(b1, b2), api.Mul(b01, b2)}
+				xs, ys := [8]frontend.Variable{0}, [8]frontend.Variable{1}
+				for k := 1; k < len(xs); k++ {
+					xs[k], ys[k] = table[k-1].X, table[k-1].Y
+				}
+				for bit := 0; bit < 3; bit++ {
+					for k := range xs {
+						if k&(1<<bit) != 0 {
+							xs[k] = api.Sub(xs[k], xs[k^(1<<bit)])
+							ys[k] = api.Sub(ys[k], ys[k^(1<<bit)])
+						}
+					}
+				}
+				point := twistededwards.Point{X: 0, Y: 0}
+				for k := range weights {
+					point.X = api.Add(point.X, api.Mul(xs[k], weights[k]))
+					point.Y = api.Add(point.Y, api.Mul(ys[k], weights[k]))
 				}
 				if i == 0 && j == 0 {
 					result = point

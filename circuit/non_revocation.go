@@ -14,7 +14,7 @@ import (
 )
 
 // Bump this when the circuit changes to invalidate cached setup keys.
-const NonRevocationCircuitVersion byte = 5
+const NonRevocationCircuitVersion byte = 6
 
 type NonRevocationCircuit struct {
 	// This first public wire is hidden by HICIAP and shared across periods.
