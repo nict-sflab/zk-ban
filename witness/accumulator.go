@@ -69,8 +69,6 @@ func (gsk *GroupSecretKey) GenerateRL(rl RevocationList, nyms [][]*primitives.Bi
 	}
 	entries := make([]RevocationEntry, entryCount)
 	result := RevocationList{
-		Version: version,
-		Period:  rl.Period,
 		Entries: entries,
 	}
 	for i, entry := range rl.Entries {

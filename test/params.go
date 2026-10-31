@@ -82,10 +82,10 @@ func PrepareUpdateKey(_ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver
 	nr, err := snark.NewNonRevocationParams(nonRevocationSnark, core.MaxPeriod)
 	PanicIfErr(err)
 	return updateSnark.Prover(), nr, &snark.SizedSnarkVerifier{
-		NonRevocationAggregationKey: nr.VerifyKey,
-		RLSize:                      [2]int{core.MaxPeriod, core.MaxSession},
-		VerifyKey:                   &updateSnark.VerifyKey,
-		NonRevocationVerifyKey:      &nonRevocationSnark.VerifyKey,
+		NonRevocationKey:       nr.VerifyKey,
+		RLSize:                 [2]int{core.MaxPeriod, core.MaxSession},
+		VerifyKey:              &updateSnark.VerifyKey,
+		NonRevocationVerifyKey: &nonRevocationSnark.VerifyKey,
 	}
 }
 
@@ -126,7 +126,7 @@ func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.Sn
 		ConstraintSystem: nr.ConstraintSystem, ProveKey: nr.ProveKey, VerifyKey: *vk.NonRevocationVerifyKey,
 	}, core.MaxPeriod)
 	PanicIfErr(err)
-	vk.NonRevocationAggregationKey = params.VerifyKey
+	vk.NonRevocationKey = params.VerifyKey
 	return pk, params, vk
 }
 

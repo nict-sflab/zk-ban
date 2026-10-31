@@ -14,10 +14,10 @@ import (
 )
 
 // Bump this when the circuit changes to invalidate cached setup keys.
-const NonRevocationCircuitVersion byte = 6
+const NonRevocationCircuitVersion byte = 8
 
 type NonRevocationCircuit struct {
-	// This first public wire is hidden by HICIAP and shared across periods.
+	// This first public wire is hidden by LinkG16 and shared across periods.
 	UserSecretKey frontend.Variable `gnark:",public"`
 
 	RevocationEntry RevocationEntry

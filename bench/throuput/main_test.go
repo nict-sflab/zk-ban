@@ -19,7 +19,9 @@ func BenchmarkHandleParallel(b *testing.B) {
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 
-	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, nil)
+	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationCircuit)
+	test.PanicIfErr(err)
+	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
 	test.PanicIfErr(err)
 
 	vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey)
@@ -53,8 +55,10 @@ func BenchmarkHandleParallel2(b *testing.B) {
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 
-	updateRequest, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover, nonRevocationProver, nil)
-	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*verifier.VerifyKey, verifier.NonRevocationAggregationKey)
+	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationProver)
+	test.PanicIfErr(err)
+	updateRequest, _ := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, prover, nonRevocationProofs, verifier.NonRevocationKey)
+	vk, err := precomputes.NewUpdateVerificationKeyBLS12381(*verifier.VerifyKey, verifier.NonRevocationKey)
 	test.PanicIfErr(err)
 
 	prepared, _ := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)

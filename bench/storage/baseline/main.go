@@ -57,10 +57,12 @@ func main() {
 	nyms := test.EmptyRevokedNyms(LAMBDA)
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
-	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationCircuit, nil)
+	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationCircuit)
+	test.PanicIfErr(err)
+	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
 	test.PanicIfErr(err)
 
-	req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationCircuit, nil)
+	req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
 	test.PanicIfErr(err)
 
 	storage.StoreBufSize("sigma", "baseline", "baseline", signature.Commit.Sigma.Bytes(), result)

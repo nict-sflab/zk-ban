@@ -10,8 +10,6 @@ import (
 )
 
 type RevocationList struct {
-	Version uint64
-	Period  uint64
 	Entries []RevocationEntry
 }
 type RevocationEntry struct {

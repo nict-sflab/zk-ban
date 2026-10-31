@@ -1,10 +1,12 @@
 package circuit
 
 import (
+	"fmt"
 	"math/big"
 
 	"github.com/akakou/zk-ban/snark"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/algebra/algopts"
 	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
@@ -26,7 +28,7 @@ func signatureTable(curve twistededwards.Curve, point twistededwards.Point) [][7
 	return table
 }
 
-func (c *signatureCurve) DoubleBaseScalarMul(p, q twistededwards.Point, s, h frontend.Variable) twistededwards.Point {
+func (c *signatureCurve) DoubleBaseScalarMul(p, q twistededwards.Point, s, h frontend.Variable, _ ...algopts.AlgebraOption) twistededwards.Point {
 	api := c.API()
 	sBits := boundedBits(api, s, new(big.Int).Sub(c.Params().Order, big.NewInt(1)))
 	hBits := boundedBits(api, h, new(big.Int).Sub(api.Compiler().Field(), big.NewInt(1)))
@@ -93,5 +95,30 @@ func verifySignature(curve twistededwards.Curve, signature eddsa.Signature, mess
 	if err != nil {
 		return err
 	}
-	return eddsa.Verify(curve, signature, message, key, hash)
+	if _, ok := curve.(*signatureCurve); !ok {
+		return eddsa.Verify(curve, signature, message, key, hash)
+	}
+
+	hash.Write(signature.R.X, signature.R.Y, key.A.X, key.A.Y, message)
+	base := twistededwards.Point{X: curve.Params().Base[0], Y: curve.Params().Base[1]}
+	// DoubleBaseScalarMul already checks S < order with its scalar decomposition.
+	q := curve.DoubleBaseScalarMul(base, curve.Neg(key.A), signature.S, hash.Sum())
+	curve.AssertIsOnCurve(q)
+	q = curve.Add(curve.Neg(q), signature.R)
+	cofactor := curve.Params().Cofactor
+	if !cofactor.IsUint64() {
+		return fmt.Errorf("invalid cofactor: %s", cofactor)
+	}
+	switch cofactor.Uint64() {
+	case 4:
+		q = curve.Double(curve.Double(q))
+	case 8:
+		q = curve.Double(curve.Double(curve.Double(q)))
+	default:
+		return fmt.Errorf("cofactor %d not implemented", cofactor.Uint64())
+	}
+	api := curve.API()
+	valid := api.And(api.IsZero(q.X), api.IsZero(api.Sub(q.Y, 1)))
+	api.AssertIsEqual(valid, 1)
+	return nil
 }

@@ -34,7 +34,7 @@ type PreparedUpdateRequestVerifyingKey struct {
 func NewUpdateVerificationKeyBLS12381(gk groth16.VerifyingKey, nonRevocationKey *snark.NonRevocationVerifyingKey) (*PreparedUpdateRequestVerifyingKey, error) {
 	key, ok := gk.(*groth16_bls12381.VerifyingKey)
 	if !ok {
-		return nil, errors.New("HICIAP requires BLS12-381")
+		return nil, errors.New("LinkG16 requires BLS12-381")
 	}
 	return &PreparedUpdateRequestVerifyingKey{key: key, nonRevocationKey: nonRevocationKey}, nil
 }

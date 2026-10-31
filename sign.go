@@ -1,21 +1,23 @@
 package zkban
 
 import (
-	"github.com/akakou/hiciap/hiciap"
+	"linkg16"
+
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
+	groth16bls "github.com/consensys/gnark/backend/groth16/bls12-381"
 )
 
 type Signature struct {
 	Commit *zkbanw.SignCommit
-	Proof  *hiciap.LinkedProof
+	Proof  *linkg16.Proof
 }
 
-func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, nonRevocationProver *snark.NonRevocationParams, cache *NonRevocationCache) (*Signature, error) {
+func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, nonRevocationProofs []*groth16bls.Proof, nonRevocationKey *snark.NonRevocationVerifyingKey) (*Signature, error) {
 	r := primitives.RandBigInt()
 
 	comm, err := signer.CommitSign(m, r, counter)
@@ -37,7 +39,7 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 	if err != nil {
 		return nil, err
 	}
-	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, nonRevocationProver, cache)
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, nonRevocationProofs, nonRevocationKey)
 	if err != nil {
 		return nil, err
 	}
