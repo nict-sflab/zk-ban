@@ -57,7 +57,7 @@ func main() {
 	nyms := test.EmptyRevokedNyms(LAMBDA)
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
-	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationCircuit)
+	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationCircuit)
 	test.PanicIfErr(err)
 	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
 	test.PanicIfErr(err)

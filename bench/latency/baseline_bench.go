@@ -81,7 +81,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	test.PanicIfErr(err)
 	nonRevocationParams, err := snark.NewNonRevocationParams(nonRevocationCircuit, len(rl.Entries))
 	test.PanicIfErr(err)
-	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationParams)
+	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
 	test.PanicIfErr(err)
 	if ub, ok := b.(*usefulbench.UsefulBenchmaker); ok {
 		ub.Result["env"]["nonRevocationProofNum"] = int64(len(nonRevocationProofs))
@@ -218,7 +218,7 @@ func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b
 
 	b.Run(tag+"-prove"+suffix, func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			_, err := zkban.ProveNonRevocation(params.USK, rl, prover)
+			_, err := zkban.ProveNonRevocations(params.USK, rl, prover)
 			test.PanicIfErr(err)
 		}
 	})

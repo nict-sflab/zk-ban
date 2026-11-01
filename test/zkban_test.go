@@ -24,7 +24,7 @@ func TestAll(t *testing.T) {
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	assert.NoError(err)
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := PrepareCircuit(rl, params.GPK)
-	nonRevocationProofs, err := zkban.ProveNonRevocation(params.USK, rl, nonRevocationCircuit)
+	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationCircuit)
 	assert.NoError(err)
 
 	var signature *zkban.Signature
@@ -101,7 +101,7 @@ func TestAll(t *testing.T) {
 		})
 		rl, err := params.GSK.GenerateRL(rl, nyms, 2)
 		assert.NoError(err)
-		_, err = zkban.ProveNonRevocation(params.USK, rl, nonRevocationCircuit)
+		_, err = zkban.ProveNonRevocations(params.USK, rl, nonRevocationCircuit)
 		assert.ErrorContains(err, proveFailedMessage)
 	})
 
@@ -148,7 +148,7 @@ func TestAll(t *testing.T) {
 		updated, err := params.GSK.GenerateRL(input, nyms, 2)
 		assert.NoError(err)
 		assert.Error(signature.Verify(params.M, params.Period, updated, params.GPK, signCircuit.VerifyKey, nonRevocationCircuit.VerifyKey))
-		refreshedProofs, err := zkban.ProveNonRevocation(params.USK, updated, nonRevocationCircuit)
+		refreshedProofs, err := zkban.ProveNonRevocations(params.USK, updated, nonRevocationCircuit)
 		assert.NoError(err)
 		refreshed, err := zkban.Sign(params.M, params.CNT, params.Signer(), updated, params.GPK, signCircuit.Prover(), refreshedProofs, nonRevocationCircuit.VerifyKey)
 		assert.NoError(err)
