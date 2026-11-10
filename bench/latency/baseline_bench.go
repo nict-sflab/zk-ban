@@ -29,6 +29,7 @@ func BenchmarkBaseline(b usefulbench.Benchmarker) {
 
 	if ok {
 		ub.Result["env"]["basePeriodNum"] = int64(core.MaxPeriod)
+		ub.Result["env"]["baseSessionNum"] = int64(core.MaxSession)
 		ub.Result["env"]["baseNymNum"] = int64(BaseSubRevocation)
 	}
 
@@ -74,8 +75,16 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 		}
 	})
 
-	rl := test.EmptyRevocationList()
-	rl, err = params.GSK.GenerateRL(rl, test.EmptyRevokedNyms(BaseSubRevocation), 1)
+	unsignedRL := test.EmptyRevocationList()
+	nyms := test.EmptyRevokedNyms(BaseSubRevocation)
+	b.Run("baseline--generate-rl", func(b usefulbench.Benchmarker) {
+		for b.Loop() {
+			_, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
+			test.PanicIfErr(err)
+		}
+	})
+
+	rl, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
 	test.PanicIfErr(err)
 	nonRevocationCircuit, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(params.GPK))
 	test.PanicIfErr(err)
