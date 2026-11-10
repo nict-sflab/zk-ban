@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 
+	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/storage"
 	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/test"
@@ -17,14 +18,13 @@ func main() {
 	defer func() {
 		core.MaxPeriod, core.MaxSession = basePeriods, baseSessions
 	}()
+	core.MaxPeriod = bench.BasePeriod
 
-	for _, periods := range []int{15, 30, 60} {
-		for sessions := 5; sessions <= 50; sessions += 5 {
-			runtime.GC()
-			core.MaxPeriod, core.MaxSession = periods, sessions
-			name := fmt.Sprintf("%d-%d", periods, sessions)
-			storage.BenchNonRevocation("non-revocation", name, name, result)
-		}
+	for sessions := 5; sessions <= 50; sessions += 5 {
+		runtime.GC()
+		core.MaxSession = sessions
+		name := fmt.Sprintf("%d-%d", core.MaxPeriod, sessions)
+		storage.BenchNonRevocation("non-revocation", name, name, result)
 	}
 
 	encoded, err := json.Marshal(result)

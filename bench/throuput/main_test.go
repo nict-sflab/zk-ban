@@ -5,17 +5,23 @@ import (
 	"testing"
 
 	zkban "github.com/akakou/zk-ban"
+	"github.com/akakou/zk-ban/bench"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/test"
 )
 
 func BenchmarkHandleParallel(b *testing.B) {
-	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(0))
+	basePeriod := core.MaxPeriod
+	core.MaxPeriod = bench.BasePeriod
+	defer func() { core.MaxPeriod = basePeriod }()
+
+	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(1))
 	rl := test.EmptyRevocationList()
 	params := test.PrepareParams()
 	_, signCircuit, _, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
 
-	nyms := test.EmptyRevokedNyms(30000)
+	nyms := test.EmptyRevokedNyms(bench.BaseSubRevocation)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 
@@ -43,6 +49,10 @@ func BenchmarkHandleParallel(b *testing.B) {
 }
 
 func BenchmarkHandleParallel2(b *testing.B) {
+	basePeriod := core.MaxPeriod
+	core.MaxPeriod = bench.BasePeriod
+	defer func() { core.MaxPeriod = basePeriod }()
+
 	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(0))
 	params := test.PrepareParams()
 
@@ -51,7 +61,7 @@ func BenchmarkHandleParallel2(b *testing.B) {
 	rl := test.EmptyRevocationList()
 	prover, nonRevocationProver, verifier := test.PrepareUpdateKeyCached(cacheName, params.GPK)
 
-	nyms := test.EmptyRevokedNyms(30000)
+	nyms := test.EmptyRevokedNyms(bench.BaseSubRevocation)
 	rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 

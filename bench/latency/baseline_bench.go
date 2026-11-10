@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	zkban "github.com/akakou/zk-ban"
+	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/latency/utils/usefulbench"
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/core"
@@ -16,13 +17,17 @@ import (
 	zkbanw "github.com/akakou/zk-ban/witness"
 )
 
-var BaseSubRevocation = 32768
+var BaseSubRevocation = bench.BaseSubRevocation
 var NoParallel = false
 var SkipVerify = false
 var OnlyNonRevocation = false
 var Name = ""
 
 func BenchmarkBaseline(b usefulbench.Benchmarker) {
+	basePeriod := core.MaxPeriod
+	core.MaxPeriod = bench.BasePeriod
+	defer func() { core.MaxPeriod = basePeriod }()
+
 	params := test.PrepareParams()
 
 	ub, ok := b.(*usefulbench.UsefulBenchmaker)

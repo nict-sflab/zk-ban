@@ -8,15 +8,17 @@ import (
 	"time"
 
 	zkban "github.com/akakou/zk-ban"
+	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/storage"
 	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/test"
 	"github.com/akakou/zk-ban/witness"
 )
 
-const LAMBDA = 32768
+const LAMBDA = bench.BaseSubRevocation
 
 func main() {
+	core.MaxPeriod = bench.BasePeriod
 	params := test.PrepareParams()
 
 	result := make(storage.Result, 0)
