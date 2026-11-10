@@ -24,7 +24,7 @@ func main() {
 	gsk, gpk, err := witness.RandomGroupKeyPair()
 	test.PanicIfErr(err)
 
-	now := int64(time.Now().UnixNano()) / int64(time.Hour*24)
+	now := time.Now().UnixNano() / int64(24*time.Hour)
 	fmt.Printf("%v\n", now)
 
 	fmt.Printf("gsk: %v\n", len(gsk.Bytes()))
@@ -35,9 +35,11 @@ func main() {
 
 	rl := test.EmptyRevocationList()
 	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
+
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
 	storage.StoreCircuitObjectSize("non-revocation", "baseline", nonRevocationCircuit.SnarkParams, result)
+
 	for _, kind := range []string{"cs", "pk", "vk"} {
 		total := result["baseline"]["sign-only"][kind] + result["baseline"]["non-revocation"][kind]
 		storage.StoreSize(kind, "sign", "baseline", total, result)
@@ -57,45 +59,61 @@ func main() {
 	nyms := test.EmptyRevokedNyms(LAMBDA)
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
+
 	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationCircuit)
 	test.PanicIfErr(err)
-	signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
+
+	signature, err := zkban.Sign(
+		params.M,
+		params.CNT,
+		params.Signer(),
+		rl,
+		params.GPK,
+		signCircuit.Prover(),
+		nonRevocationProofs,
+		nonRevocationCircuit.VerifyKey,
+	)
 	test.PanicIfErr(err)
 
-	req, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationCircuit.VerifyKey)
+	req, err := zkban.RequestUpdate(
+		params.NextPeriod,
+		params.Signer(),
+		rl,
+		params.GPK,
+		updateCircuit.Prover(),
+		nonRevocationProofs,
+		nonRevocationCircuit.VerifyKey,
+	)
 	test.PanicIfErr(err)
 
 	storage.StoreBufSize("sigma", "baseline", "baseline", signature.Commit.Sigma.Bytes(), result)
 	storage.StoreBufSize("nym", "baseline", "baseline", signature.Commit.Nym.Bytes(), result)
+
 	signProof, err := json.Marshal(signature.Proof)
 	test.PanicIfErr(err)
+
 	updateProof, err := json.Marshal(req.Proof)
 	test.PanicIfErr(err)
+
 	storage.StoreBufSize("sign proof", "baseline", "baseline", signProof, result)
 	storage.StoreBufSize("update proof", "baseline", "baseline", updateProof, result)
 
-	benchBasicNonRevocationProof("baseline-circuit", result)
+	// Non-revocation benchmark
+	baseSessions := core.MaxSession
+	core.MaxSession = 5
+
+	runtime.GC()
+
+	name := fmt.Sprintf("%d-%d", core.MaxPeriod, core.MaxSession)
+	storage.BenchNonRevocation("baseline-circuit", name, name, result)
+
+	core.MaxSession = baseSessions
 
 	j, err := json.Marshal(result)
-
 	test.PanicIfErr(err)
+
 	fmt.Printf("%s", j)
 
-	os.WriteFile("baseline-storage.json", j, 0o644)
-}
-
-func benchBasicNonRevocationProof(root string, result storage.Result) {
-	basePeriods, baseSessions := core.MaxPeriod, core.MaxSession
-	defer func() {
-		core.MaxPeriod, core.MaxSession = basePeriods, baseSessions
-	}()
-
-	for _, periods := range []int{basePeriods / 2, basePeriods, basePeriods * 2} {
-		for _, sessions := range []int{max(baseSessions/2, 1), baseSessions, baseSessions * 2} {
-			runtime.GC()
-			core.MaxPeriod, core.MaxSession = periods, sessions
-			name := fmt.Sprintf("%d-%d", periods, sessions)
-			storage.BenchNonRevocation(root, name, name, result)
-		}
-	}
+	err = os.WriteFile("baseline-storage.json", j, 0o644)
+	test.PanicIfErr(err)
 }

@@ -2,6 +2,7 @@ package zkban
 
 import (
 	"errors"
+	"runtime"
 	"sync"
 
 	"github.com/akakou/zk-ban/circuit"
@@ -34,7 +35,7 @@ func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, pr
 		return nil, errors.New("invalid non-revocation period count")
 	}
 	proofs := make([]*groth16bls.Proof, len(rl.Entries))
-	const parallelism = 4
+	parallelism := min(8, max(1, runtime.GOMAXPROCS(0)/2))
 	proofErrors := make([]error, len(rl.Entries))
 	var wg sync.WaitGroup
 	for worker := 0; worker < min(parallelism, len(rl.Entries)); worker++ {

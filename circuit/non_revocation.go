@@ -2,6 +2,7 @@ package circuit
 
 import (
 	"errors"
+	"math/big"
 	"sort"
 
 	"github.com/akakou/zk-ban/core"
@@ -14,7 +15,7 @@ import (
 )
 
 // Bump this when the circuit changes to invalidate cached setup keys.
-const NonRevocationCircuitVersion byte = 8
+const NonRevocationCircuitVersion byte = 11
 
 type NonRevocationCircuit struct {
 	// This first public wire is hidden by LinkG16 and shared across periods.
@@ -53,20 +54,42 @@ func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationE
 		UserSecretKey:   usk.Number.Int,
 		RevocationEntry: NewRevocationEntryAssigned(entry),
 	}
+	trees := make(map[int][]*big.Int)
 	for counter := range assign.RevocationEntry.Accumulators {
 		nym, err := usk.PseudoRandom(entry.Period.Int64(), int64(counter))
 		if err != nil {
 			return nil, err
 		}
-		j := sort.Search(len(entry.Accumulators), func(j int) bool {
-			return entry.Accumulators[j].Right.Cmp(&nym.Int) >= 0
+		groupIndex := sort.Search(len(entry.Accumulators), func(j int) bool {
+			nyms := entry.Accumulators[j].Nyms
+			return len(nyms) > 0 && nyms[len(nyms)-1] != nil && nyms[len(nyms)-1].Cmp(&nym.Int) >= 0
 		})
-		if j == len(entry.Accumulators) {
+		if groupIndex == len(entry.Accumulators) {
 			return nil, errors.New("missing non-revocation accumulator")
 		}
-		accumulator := entry.Accumulators[j]
+		accumulator := entry.Accumulators[groupIndex]
+		tree, ok := trees[groupIndex]
+		if !ok {
+			tree, err = accumulator.MerkleTree()
+			if err != nil {
+				return nil, err
+			}
+			trees[groupIndex] = tree
+		}
+		pairIndex := sort.Search(len(accumulator.Nyms), func(k int) bool {
+			return accumulator.Nyms[k].Cmp(&nym.Int) >= 0
+		}) - 1
+		if pairIndex < 0 {
+			return nil, errors.New("missing non-revocation interval")
+		}
 		assigned := &assign.RevocationEntry.Accumulators[counter]
-		assigned.Left, assigned.Right = accumulator.Left.Int, accumulator.Right.Int
+		assigned.Left, assigned.Right = accumulator.Nyms[pairIndex].Int, accumulator.Nyms[pairIndex+1].Int
+		assigned.Index = pairIndex
+		node := core.AccumulatorGroupSize + pairIndex
+		for level := range core.AccumulatorDepth {
+			assigned.Proof[level] = tree[node^1]
+			node /= 2
+		}
 		assigned.Signature.Assign(snark.TwistededwardsCurve, accumulator.Signature)
 	}
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())

@@ -1,36 +1,33 @@
 package circuit
 
 import (
-	"math/big"
-
-	"github.com/akakou/zk-ban/snark"
-	"github.com/akakou/zk-ban/witness"
+	"github.com/akakou/zk-ban/core"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/consensys/gnark/std/math/bits"
-	"github.com/consensys/gnark/std/math/cmp"
+	"github.com/consensys/gnark/std/permutation/poseidon2"
 	"github.com/consensys/gnark/std/signature/eddsa"
 )
 
 type Accumulator struct {
-	Left      frontend.Variable `gnark:",secret"`
-	Right     frontend.Variable `gnark:",secret"`
-	Signature eddsa.Signature   `gnark:",secret"`
+	Left      frontend.Variable                        `gnark:",secret"`
+	Right     frontend.Variable                        `gnark:",secret"`
+	Index     frontend.Variable                        `gnark:",secret"`
+	Proof     [core.AccumulatorDepth]frontend.Variable `gnark:",secret"`
+	Signature eddsa.Signature                          `gnark:",secret"`
 }
 
-func (accumulator Accumulator) Circuit(target, period, ver frontend.Variable, pk eddsa.PublicKey, curve twistededwards.Curve) error {
+func (accumulator Accumulator) Circuit(target, context frontend.Variable, pk eddsa.PublicKey, curve twistededwards.Curve, permutation *poseidon2.Permutation) error {
 	api := curve.API()
-	bound := new(big.Int).Sub(api.Compiler().Field(), big.NewInt(1))
-	// Left < target < Right < p also makes the first two decompositions canonical.
-	leftBits := bits.ToBinary(api, accumulator.Left, bits.OmitModulusCheck())
-	targetBits := bits.ToBinary(api, target, bits.OmitModulusCheck())
-	rightBits := boundedBits(api, accumulator.Right, bound)
-	api.AssertIsEqual(cmp.IsLessBinary(api, leftBits, targetBits), 1)
-	api.AssertIsEqual(cmp.IsLessBinary(api, targetBits, rightBits), 1)
-	h, err := snark.CircuitHash(api, witness.AccumulatorDomain, accumulator.Left, accumulator.Right, period, ver)
-	if err != nil {
-		return err
+	assertBetween(api, accumulator.Left, target, accumulator.Right)
+	pathBits := bits.ToBinary(api, accumulator.Index, bits.WithNbDigits(core.AccumulatorDepth))
+	root := permutation.Compress(accumulator.Left, accumulator.Right)
+	for level, sibling := range accumulator.Proof {
+		left := api.Select(pathBits[level], sibling, root)
+		right := api.Select(pathBits[level], root, sibling)
+		root = permutation.Compress(left, right)
 	}
+	message := permutation.Compress(context, root)
 
-	return verifySignature(curve, accumulator.Signature, h, pk)
+	return verifySignature(curve, accumulator.Signature, message, pk)
 }

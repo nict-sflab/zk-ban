@@ -2,6 +2,7 @@ package circuit
 
 import (
 	"github.com/akakou/zk-ban/core"
+	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	nativeposeidon2 "github.com/consensys/gnark-crypto/ecc/bls12-381/fr/poseidon2"
 	"github.com/consensys/gnark/frontend"
@@ -31,9 +32,13 @@ func (rl RevocationEntry) CheckRevocation(usk frontend.Variable, gpk eddsa.Publi
 		return err
 	}
 	prefix := permutation.Compress(0, rl.Period)
+	context, err := snark.CircuitHash(api, witness.AccumulatorDomain, rl.Period, rl.Version)
+	if err != nil {
+		return err
+	}
 	for counter, accumulator := range rl.Accumulators {
 		nym := permutation.Compress(permutation.Compress(prefix, counter), usk)
-		err = accumulator.Circuit(nym, rl.Period, rl.Version, gpk, curve)
+		err = accumulator.Circuit(nym, context, gpk, curve, permutation)
 		if err != nil {
 			return err
 		}

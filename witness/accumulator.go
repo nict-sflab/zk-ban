@@ -4,20 +4,61 @@ import (
 	"errors"
 	"math/big"
 
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/poseidon2"
 )
 
-const AccumulatorDomain int64 = 0x5a4b42414e
+const AccumulatorDomain int64 = 0x5a4b42414e03
 
 type Accumulator struct {
-	Left      *primitives.BigInt
-	Right     *primitives.BigInt
+	Nyms      []*primitives.BigInt
 	Signature []byte
 }
 
+func (accumulator Accumulator) MerkleTree() ([]*big.Int, error) {
+	const size = core.AccumulatorGroupSize
+	if len(accumulator.Nyms) < 2 || len(accumulator.Nyms) > size {
+		return nil, errors.New("invalid accumulator group size")
+	}
+	tree := make([]*big.Int, 2*size)
+	modulus := snark.EcCurve.ScalarField()
+	for _, nym := range accumulator.Nyms {
+		if nym == nil || nym.Sign() < 0 || nym.Cmp(modulus) >= 0 {
+			return nil, errors.New("invalid accumulator pseudonym")
+		}
+	}
+	permutation := poseidon2.NewDefaultPermutation()
+	var left, right [fr.Bytes]byte
+	// Place each adjacent pair at sibling leaf positions; pad with the last nym.
+	last := len(accumulator.Nyms) - 1
+	for i := range size {
+		l := accumulator.Nyms[min(i, last)]
+		r := accumulator.Nyms[min(i+1, last)]
+		h, err := permutation.Compress(l.FillBytes(left[:]), r.FillBytes(right[:]))
+		if err != nil {
+			return nil, err
+		}
+		tree[size+i] = new(big.Int).SetBytes(h)
+	}
+	for i := size - 1; i > 0; i-- {
+		h, err := permutation.Compress(tree[2*i].FillBytes(left[:]), tree[2*i+1].FillBytes(right[:]))
+		if err != nil {
+			return nil, err
+		}
+		tree[i] = new(big.Int).SetBytes(h)
+	}
+	return tree, nil
+}
+
 func (accumulator Accumulator) message(period *primitives.BigInt, version uint64) ([]byte, error) {
-	h, err := snark.CommitHash(big.NewInt(AccumulatorDomain), &accumulator.Left.Int, &accumulator.Right.Int, &period.Int, new(big.Int).SetUint64(version))
+	tree, err := accumulator.MerkleTree()
+	if err != nil {
+		return nil, err
+	}
+	h, err := snark.CommitHash(big.NewInt(AccumulatorDomain), &period.Int, new(big.Int).SetUint64(version), tree[1])
 	if err != nil {
 		return nil, err
 	}
@@ -25,26 +66,24 @@ func (accumulator Accumulator) message(period *primitives.BigInt, version uint64
 }
 
 func (gsk *GroupSecretKey) RandomAccumulator(period *primitives.BigInt, nyms []*primitives.BigInt, version uint64) ([]Accumulator, error) {
-	lower := primitives.NewBigInt(0)
-	modulus := snark.EcCurve.ScalarField()
-	one := big.NewInt(1)
-	upperInt := new(big.Int)
-	upperInt.Sub(modulus, one)
-	upper := &primitives.BigInt{
-		Int: *upperInt,
+	bounds := revocationBounds(nyms)
+	upper := bounds[len(bounds)-1]
+	previous := bounds[0]
+	for _, nym := range nyms {
+		if nym == nil || nym.Sign() <= 0 || nym.Cmp(&upper.Int) >= 0 || previous.Cmp(&nym.Int) > 0 {
+			return nil, errors.New("revoked pseudonyms must be sorted and within the accumulator bounds")
+		}
+		previous = nym
 	}
 
-	bounds := []*primitives.BigInt{lower}
-	bounds = append(bounds, nyms...)
-	bounds = append(bounds, upper)
-	boundCount := len(bounds)
-	accumulatorCount := boundCount - 1
-	accumulators := make([]Accumulator, accumulatorCount)
+	const size = core.AccumulatorGroupSize
+	accumulators := make([]Accumulator, len(nyms)/(size-1)+1)
 
 	for j := range accumulators {
+		// Share the boundary leaf so every adjacent pair has a signed root.
+		start := j * (size - 1)
 		accumulator := Accumulator{
-			Left:  bounds[j],
-			Right: bounds[j+1],
+			Nyms: bounds[start:min(start+size, len(bounds))],
 		}
 		message, err := accumulator.message(period, version)
 		if err != nil {
@@ -63,29 +102,19 @@ func (gsk *GroupSecretKey) RandomAccumulator(period *primitives.BigInt, nyms []*
 }
 
 func (gsk *GroupSecretKey) GenerateRL(rl RevocationList, nyms [][]*primitives.BigInt, version uint64) (RevocationList, error) {
-	entryCount := len(rl.Entries)
-	if len(nyms) != entryCount {
+	if len(nyms) != len(rl.Entries) {
 		return RevocationList{}, errors.New("revocation period count does not match pseudonym lists")
 	}
-	entries := make([]RevocationEntry, entryCount)
-	result := RevocationList{
-		Entries: entries,
-	}
+	result := RevocationList{Entries: make([]RevocationEntry, len(rl.Entries))}
+	publicKey := gsk.Public()
 	for i, entry := range rl.Entries {
-		unchanged := len(entry.Accumulators) == len(nyms[i])+1
-		for j := 0; unchanged && j < len(nyms[i]); j++ {
-			unchanged = entry.Accumulators[j].Right != nil && entry.Accumulators[j].Right.Cmp(&nyms[i][j].Int) == 0
+		reuse, err := entry.canReuse(nyms[i], publicKey)
+		if err != nil {
+			return RevocationList{}, err
 		}
-		if unchanged && entry.Accumulators[0].Left != nil && entry.Accumulators[0].Right != nil {
-			message, err := entry.Accumulators[0].message(entry.Period, entry.Version)
-			if err != nil {
-				return RevocationList{}, err
-			}
-			valid, err := gsk.Public().Verify(entry.Accumulators[0].Signature, message, snark.NewCommitHash())
-			if err == nil && valid {
-				result.Entries[i] = entry
-				continue
-			}
+		if reuse {
+			result.Entries[i] = entry
+			continue
 		}
 		if version <= entry.Version {
 			return RevocationList{}, errors.New("changed revocation periods require a newer version")
