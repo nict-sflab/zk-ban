@@ -14,50 +14,111 @@ import (
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/test"
-	zkbanw "github.com/akakou/zk-ban/witness"
+	"github.com/akakou/zk-ban/witness"
 )
 
-var BaseSubRevocation = bench.BaseSubRevocation
 var NoParallel = false
 var SkipVerify = false
-var OnlyNonRevocation = false
+var OnlySync = false
 var Name = ""
 
-func BenchmarkBaseline(b usefulbench.Benchmarker) {
-	basePeriod := core.MaxPeriod
-	core.MaxPeriod = bench.BasePeriod
-	defer func() { core.MaxPeriod = basePeriod }()
-
-	params := test.PrepareParams()
-
-	ub, ok := b.(*usefulbench.UsefulBenchmaker)
-
-	if ok {
-		ub.Result["env"]["basePeriodNum"] = int64(core.MaxPeriod)
-		ub.Result["env"]["baseSessionNum"] = int64(core.MaxSession)
-		ub.Result["env"]["baseNymNum"] = int64(BaseSubRevocation)
-	}
-
-	if !OnlyNonRevocation {
-		benchmarkBaseline(&params, b)
-	}
-
-	rl := test.EmptyRevocationList()
-	benchmarkNonRevocation(&params, rl, b, "baseline", "-"+Name)
-
+type baselineCircuits struct {
+	sign, update, nonRevocation *snark.SnarkParams
+	name                        string
 }
 
-func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
+func BenchmarkBaseline(b usefulbench.Benchmarker) {
+	settings, err := bench.Settings()
+	test.PanicIfErr(err)
+
+	basePeriod, baseSession := core.MaxPeriod, core.MaxSession
+	defer func() {
+		core.MaxPeriod, core.MaxSession = basePeriod, baseSession
+	}()
+	params := test.PrepareParams()
+	dump.KeyPath = test.TestKeyPath
+	suffix := ""
+	if Name != "" {
+		suffix = "-" + Name
+	}
+	var signCircuit, updateCircuit *snark.SnarkParams
+	if !OnlySync {
+		signCircuit, updateCircuit = benchmarkFixed(&params, b, "baseline"+suffix)
+	}
+	circuitsByK := make(map[int]*baselineCircuits)
+	seenBaseline := make(map[[2]int]bool)
+	seenVerify := make(map[int]bool)
+	seenSync := make(map[bench.Setting]bool)
+	var rl witness.RevocationList
+	var lastRL [2]int
+	for _, setting := range settings {
+		if seenSync[setting] {
+			continue
+		}
+		seenSync[setting] = true
+		runtime.GC()
+		core.MaxPeriod, core.MaxSession = setting.T, setting.K
+		rlKey := [2]int{setting.T, setting.NymCount}
+		if rlKey != lastRL {
+			family := fmt.Sprintf("baseline-T%d-deltaL%d%s", setting.T, setting.NymCount, suffix)
+			rl = benchmarkRL(&params, b, family, setting.NymCount)
+			lastRL = rlKey
+		}
+		circuits := circuitsByK[setting.K]
+		newCircuit := circuits == nil
+		if newCircuit {
+			circuits = &baselineCircuits{
+				sign: signCircuit, update: updateCircuit,
+				name: fmt.Sprintf("baseline-K%d%s", setting.K, suffix),
+			}
+			circuits.nonRevocation, err = snark.InitSNARK(circuit.NewNonRevocationCircuit(params.GPK))
+			test.PanicIfErr(err)
+			dump.DumpUnsafeKeys(circuits.name, "non-revocation", circuits.nonRevocation)
+			circuitsByK[setting.K] = circuits
+		}
+		nonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation, setting.T)
+		test.PanicIfErr(err)
+
+		family := fmt.Sprintf("baseline-T%d-K%d-deltaL%d%s", setting.T, setting.K, setting.NymCount, suffix)
+		if ub, ok := b.(*usefulbench.UsefulBenchmaker); ok {
+			ub.Result[family+"-env"] = map[string]int64{
+				"T":                     int64(setting.T),
+				"K":                     int64(setting.K),
+				"deltaL":                int64(setting.NymCount),
+				"nonRevocationProofNum": int64(setting.T),
+			}
+		}
+
+		benchmarkSync(&params, b, family, rl, circuits, nonRevocationParams, newCircuit)
+
+		key := [2]int{setting.T, setting.K}
+		if OnlySync || seenBaseline[key] {
+			continue
+		}
+		baselineFamily := fmt.Sprintf("baseline-T%d-K%d%s", setting.T, setting.K, suffix)
+		verifyFamily := fmt.Sprintf("baseline-T%d%s", setting.T, suffix)
+		benchmarkBaseline(&params, b, baselineFamily, verifyFamily, !seenVerify[setting.T], rl, circuits, nonRevocationParams)
+		seenBaseline[key] = true
+		seenVerify[setting.T] = true
+	}
+}
+
+func benchmarkFixed(params *test.TestParams, b usefulbench.Benchmarker, family string) (*snark.SnarkParams, *snark.SnarkParams) {
+	joinCircuit, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
+	test.PanicIfErr(err)
+	signCircuit, err := snark.InitSNARK(&precomputes.AuthCircuit{})
+	test.PanicIfErr(err)
+	updateCircuit, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
+	test.PanicIfErr(err)
+	dump.DumpUnsafeKeys(family, "sign", signCircuit)
+	dump.DumpUnsafeKeys(family, "update", updateCircuit)
+
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
 		defer runtime.GOMAXPROCS(previous)
 	}
 
-	// Join
-	joinCircuit, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
-	test.PanicIfErr(err)
-
-	b.Run("baseline--request-join", func(b usefulbench.Benchmarker) {
+	b.Run(family+"--request-join", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			_, _, err := zkban.RequestJoin(params.Period, joinCircuit.Prover())
 			test.PanicIfErr(err)
@@ -67,55 +128,77 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	joinReq, _, err := zkban.RequestJoin(params.Period, joinCircuit.Prover())
 	test.PanicIfErr(err)
 
-	b.Run("baseline--verify-joinreq", func(b usefulbench.Benchmarker) {
+	b.Run(family+"--verify-joinreq", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			err := joinReq.Verify(params.Period, joinCircuit.VerifyKey)
 			test.PanicIfErr(err)
 		}
 	})
 
-	b.Run("baseline--issue-credential", func(b usefulbench.Benchmarker) {
+	b.Run(family+"--issue-credential", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
-			params.GSK.IssueCredential(params.UPK)
-		}
-	})
-
-	unsignedRL := test.EmptyRevocationList()
-	nyms := test.EmptyRevokedNyms(BaseSubRevocation)
-	b.Run("baseline--generate-rl", func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
+			_, err := params.GSK.IssueCredential(params.UPK)
 			test.PanicIfErr(err)
 		}
 	})
 
-	rl, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
-	test.PanicIfErr(err)
-	nonRevocationCircuit, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(params.GPK))
-	test.PanicIfErr(err)
-	nonRevocationParams, err := snark.NewNonRevocationParams(nonRevocationCircuit, len(rl.Entries))
-	test.PanicIfErr(err)
-	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
-	test.PanicIfErr(err)
-	if ub, ok := b.(*usefulbench.UsefulBenchmaker); ok {
-		ub.Result["env"]["nonRevocationProofNum"] = int64(len(nonRevocationProofs))
+	for _, protocol := range []string{"sign", "update"} {
+		operation := protocol
+		if protocol == "sign" {
+			operation = "auth"
+		}
+		b.Run(family+"--"+operation+"-load-prove", func(b usefulbench.Benchmarker) {
+			for b.Loop() {
+				_, err := load.LoadUserKey(family, protocol)
+				test.PanicIfErr(err)
+			}
+		})
+		if !SkipVerify {
+			b.Run(family+"--"+operation+"-load-verify", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					_, err := load.LoadGroupManagerKey(family, protocol)
+					test.PanicIfErr(err)
+				}
+			})
+		}
+	}
+	return signCircuit, updateCircuit
+}
+
+func benchmarkRL(params *test.TestParams, b usefulbench.Benchmarker, family string, nymCount int) witness.RevocationList {
+	if NoParallel {
+		previous := runtime.GOMAXPROCS(1)
+		defer runtime.GOMAXPROCS(previous)
 	}
 
-	// Auth
-	signCircuit, err := snark.InitSNARK(&precomputes.AuthCircuit{})
+	unsignedRL := test.EmptyRevocationList()
+	nyms := test.EmptyRevokedNyms(nymCount)
+	if !OnlySync {
+		b.Run(family+"--generate-rl", func(b usefulbench.Benchmarker) {
+			for b.Loop() {
+				_, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
+				test.PanicIfErr(err)
+			}
+		})
+	}
+	rl, err := params.GSK.GenerateRL(unsignedRL, nyms, 1)
 	test.PanicIfErr(err)
-	dump.KeyPath = test.TestKeyPath
-	dump.DumpUnsafeKeys("baseline", "sign", signCircuit)
+	return rl
+}
 
-	b.Run("baseline--auth-load-prove", func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := load.LoadUserKey("baseline", "sign")
-			test.PanicIfErr(err)
-		}
-	})
+func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, family, verifyFamily string, measureVerify bool, rl witness.RevocationList, circuits *baselineCircuits, nonRevocationParams *snark.NonRevocationParams) {
+	if NoParallel {
+		previous := runtime.GOMAXPROCS(1)
+		defer runtime.GOMAXPROCS(previous)
+	}
 
+	signCircuit, updateCircuit := circuits.sign, circuits.update
+	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
+	test.PanicIfErr(err)
+
+	// Auth
 	signer := params.Signer()
-	b.Run("baseline--auth-prove", func(b usefulbench.Benchmarker) {
+	b.Run(family+"--auth-prove", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			_, err := zkban.Sign(params.M, params.CNT, signer, rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
 			test.PanicIfErr(err)
@@ -123,48 +206,31 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	})
 
 	if !SkipVerify {
-		b.Run("baseline--auth-load-verify", func(b usefulbench.Benchmarker) {
-			for b.Loop() {
-				_, err := load.LoadGroupManagerKey("baseline", "sign")
-				test.PanicIfErr(err)
-			}
-		})
-
-		signature, err := zkban.Sign(params.M, params.CNT, signer, rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
-		test.PanicIfErr(err)
 		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationParams.VerifyKey)
 		test.PanicIfErr(err)
 
-		b.Run("baseline--auth-precomputes", func(b usefulbench.Benchmarker) {
+		b.Run(family+"--auth-precomputes", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
 				_, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
 				test.PanicIfErr(err)
 			}
 		})
 
-		prepared, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
-		test.PanicIfErr(err)
-		b.Run("baseline--auth-verify", func(b usefulbench.Benchmarker) {
-			for b.Loop() {
-				test.PanicIfErr(vk.VerifyPrepared(*prepared, params.M, signature))
-			}
-		})
+		if measureVerify {
+			signature, err := zkban.Sign(params.M, params.CNT, signer, rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+			test.PanicIfErr(err)
+			prepared, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
+			test.PanicIfErr(err)
+			b.Run(verifyFamily+"--auth-verify", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					test.PanicIfErr(vk.VerifyPrepared(*prepared, params.M, signature))
+				}
+			})
+		}
 	}
 
 	// Update
-	updateCircuit, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
-	test.PanicIfErr(err)
-	dump.KeyPath = test.TestKeyPath
-	dump.DumpUnsafeKeys("baseline", "update", updateCircuit)
-
-	b.Run("baseline--update-load-prove", func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := load.LoadUserKey("baseline", "update")
-			test.PanicIfErr(err)
-		}
-	})
-
-	b.Run("baseline--update-prove", func(b usefulbench.Benchmarker) {
+	b.Run(family+"--update-prove", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			_, err := zkban.RequestUpdate(params.NextPeriod, signer, rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
 			test.PanicIfErr(err)
@@ -172,69 +238,57 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker) {
 	})
 
 	if !SkipVerify {
-		b.Run("baseline--update-load-verify", func(b usefulbench.Benchmarker) {
-			for b.Loop() {
-				_, err := load.LoadGroupManagerKey("baseline", "update")
-				test.PanicIfErr(err)
-			}
-		})
-
-		request, err := zkban.RequestUpdate(params.NextPeriod, signer, rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
-		test.PanicIfErr(err)
 		vk, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, nonRevocationParams.VerifyKey)
 		test.PanicIfErr(err)
 
-		b.Run("baseline--update-precomputes", func(b usefulbench.Benchmarker) {
+		b.Run(family+"--update-precomputes", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
 				_, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 				test.PanicIfErr(err)
 			}
 		})
 
-		prepared, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
-		test.PanicIfErr(err)
-		b.Run("baseline--update-verify", func(b usefulbench.Benchmarker) {
-			for b.Loop() {
-				test.PanicIfErr(vk.VerifyPrepared(*prepared, request))
-			}
-		})
+		if measureVerify {
+			request, err := zkban.RequestUpdate(params.NextPeriod, signer, rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+			test.PanicIfErr(err)
+			prepared, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
+			test.PanicIfErr(err)
+			b.Run(verifyFamily+"--update-verify", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					test.PanicIfErr(vk.VerifyPrepared(*prepared, request))
+				}
+			})
+		}
 	}
 }
 
-func benchmarkNonRevocation(params *test.TestParams, rl zkbanw.RevocationList, b usefulbench.Benchmarker, family, suffix string) {
-	nyms := test.EmptyRevokedNyms(BaseSubRevocation)
-	var err error
-	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
-	test.PanicIfErr(err)
-	cacheName := fmt.Sprintf("%s%s-%d-%d", family, suffix, core.MaxPeriod, core.MaxSession)
-	_, prover, _ := test.PrepareUpdateKeyCached(cacheName, params.GPK)
-
+func benchmarkSync(params *test.TestParams, b usefulbench.Benchmarker, family string, rl witness.RevocationList, circuits *baselineCircuits, prover *snark.NonRevocationParams, measureLoad bool) {
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
 		defer runtime.GOMAXPROCS(previous)
 	}
 
-	tag := family + "--non-revocation"
-	b.Run(tag+"-load-prove"+suffix, func(b usefulbench.Benchmarker) {
-		for b.Loop() {
-			_, err := load.LoadUserKey(cacheName, "non-revocation")
-			test.PanicIfErr(err)
-		}
-	})
-	if !SkipVerify {
-		b.Run(tag+"-load-verify"+suffix, func(b usefulbench.Benchmarker) {
+	if measureLoad {
+		b.Run(circuits.name+"--sync-load-prove", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := load.LoadGroupManagerKey(cacheName, "non-revocation")
+				_, err := load.LoadUserKey(circuits.name, "non-revocation")
 				test.PanicIfErr(err)
 			}
 		})
+		if !SkipVerify {
+			b.Run(circuits.name+"--sync-load-verify", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					_, err := load.LoadGroupManagerKey(circuits.name, "non-revocation")
+					test.PanicIfErr(err)
+				}
+			})
+		}
 	}
 
-	b.Run(tag+"-prove"+suffix, func(b usefulbench.Benchmarker) {
+	b.Run(family+"--sync-prove", func(b usefulbench.Benchmarker) {
 		for b.Loop() {
 			_, err := zkban.ProveNonRevocations(params.USK, rl, prover)
 			test.PanicIfErr(err)
 		}
 	})
-
 }

@@ -40,10 +40,10 @@ func main() {
 
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
-	storage.StoreCircuitObjectSize("non-revocation", "baseline", nonRevocationCircuit.SnarkParams, result)
+	storage.StoreCircuitObjectSize("sync", "baseline", nonRevocationCircuit.SnarkParams, result)
 
 	for _, kind := range []string{"cs", "pk", "vk"} {
-		total := result["baseline"]["sign-only"][kind] + result["baseline"]["non-revocation"][kind]
+		total := result["baseline"]["sign-only"][kind] + result["baseline"]["sync"][kind]
 		storage.StoreSize(kind, "sign", "baseline", total, result)
 	}
 
@@ -100,14 +100,14 @@ func main() {
 	storage.StoreBufSize("sign proof", "baseline", "baseline", signProof, result)
 	storage.StoreBufSize("update proof", "baseline", "baseline", updateProof, result)
 
-	// Non-revocation benchmark
+	// Sync benchmark
 	baseSessions := core.MaxSession
 	core.MaxSession = 5
 
 	runtime.GC()
 
 	name := fmt.Sprintf("%d-%d", core.MaxPeriod, core.MaxSession)
-	storage.BenchNonRevocation("baseline-circuit", name, name, result)
+	storage.BenchSync("baseline-circuit", name, name, result)
 
 	core.MaxSession = baseSessions
 

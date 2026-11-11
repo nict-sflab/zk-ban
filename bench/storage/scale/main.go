@@ -24,7 +24,7 @@ func main() {
 		runtime.GC()
 		core.MaxSession = sessions
 		name := fmt.Sprintf("%d-%d", core.MaxPeriod, sessions)
-		storage.BenchNonRevocation("non-revocation", name, name, result)
+		storage.BenchSync("sync", name, name, result)
 	}
 
 	encoded, err := json.Marshal(result)

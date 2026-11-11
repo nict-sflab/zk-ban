@@ -9,7 +9,7 @@ import (
 	"github.com/akakou/zk-ban/test"
 )
 
-func BenchNonRevocation(root, itemName, fileName string, result Result) {
+func BenchSync(root, itemName, fileName string, result Result) {
 	params := test.PrepareParams()
 	test.PrepareKeyIfNotExist(fileName, params.GPK)
 

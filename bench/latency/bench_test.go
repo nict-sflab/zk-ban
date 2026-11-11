@@ -8,5 +8,4 @@ import (
 
 func BenchmarkBaselineRun(b *testing.B) {
 	BenchmarkBaseline(&usefulbench.StandardBenchMarker{B: b})
-
 }
