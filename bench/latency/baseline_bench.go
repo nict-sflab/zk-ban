@@ -3,6 +3,7 @@ package latency
 import (
 	"fmt"
 	"runtime"
+	"slices"
 
 	zkban "github.com/akakou/zk-ban"
 	"github.com/akakou/zk-ban/bench"
@@ -93,11 +94,10 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 		family := fmt.Sprintf("baseline-%s-D%d-E%g-T%d-K%d-deltaL%d%s", setting.Service, setting.D, setting.E, setting.T, setting.K, setting.NymCount, suffix)
 		if ub, ok := b.(*usefulbench.UsefulBenchmaker); ok {
 			ub.Result[family+"-env"] = map[string]any{
-				"E":                     setting.E,
-				"T":                     int64(setting.T),
-				"K":                     int64(setting.K),
-				"deltaL":                int64(setting.NymCount),
-				"nonRevocationProofNum": int64(setting.T),
+				"E":      setting.E,
+				"T":      int64(setting.T),
+				"K":      int64(setting.K),
+				"deltaL": int64(setting.NymCount),
 			}
 		}
 
@@ -210,35 +210,39 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 	}
 
 	signCircuit, updateCircuit := circuits.sign, circuits.update
-	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
+	authRL := witness.RevocationList{Entries: slices.Concat(rl.Entries, rl.Entries)}
+	authNonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation, len(authRL.Entries))
 	test.PanicIfErr(err)
+	authNonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, authRL, authNonRevocationParams)
+	test.PanicIfErr(err)
+	nonRevocationProofs := authNonRevocationProofs[:len(rl.Entries)]
 
 	// Auth
 	signer := params.Signer()
 	if client {
 		b.Run(family+"--auth-prove", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := zkban.Sign(params.M, params.CNT, signer, rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+				_, err := zkban.Sign(params.M, params.CNT, signer, authRL, params.GPK, signCircuit.Prover(), authNonRevocationProofs, authNonRevocationParams.VerifyKey)
 				test.PanicIfErr(err)
 			}
 		})
 	}
 
 	if server && !SkipVerify {
-		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationParams.VerifyKey)
+		vk, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, authNonRevocationParams.VerifyKey)
 		test.PanicIfErr(err)
 
 		b.Run(family+"--auth-precomputes", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
+				_, err := vk.PrecomputeVerify(params.Period, authRL, params.GPK)
 				test.PanicIfErr(err)
 			}
 		})
 
 		if measureVerify {
-			signature, err := zkban.Sign(params.M, params.CNT, signer, rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+			signature, err := zkban.Sign(params.M, params.CNT, signer, authRL, params.GPK, signCircuit.Prover(), authNonRevocationProofs, authNonRevocationParams.VerifyKey)
 			test.PanicIfErr(err)
-			prepared, err := vk.PrecomputeVerify(params.Period, rl, params.GPK)
+			prepared, err := vk.PrecomputeVerify(params.Period, authRL, params.GPK)
 			test.PanicIfErr(err)
 			b.Run(verifyFamily+"--auth-verify", func(b usefulbench.Benchmarker) {
 				for b.Loop() {
