@@ -28,8 +28,8 @@ func TestBench(t *testing.T) {
 		}
 	})
 
-	firstResult := b.Result["test"]["1"]
-	secondResult := b.Result["test"]["2"]
+	firstResult := b.Result["test"]["1"].(int64)
+	secondResult := b.Result["test"]["2"].(int64)
 
 	if firstResult < int64(oneSecond) || firstResult > int64(threeSecond) {
 		t.Fatalf("First Result is wrong: not match to %d(1s) < %d(firstResult) < %d(3s)", oneSecond, firstResult, threeSecond)

@@ -4,13 +4,11 @@
 
 ```sh
 # Latency
+go test ./latency -run '^$' -bench '^BenchmarkBaselineClientRun$' -benchtime 5x -timeout 0 | tee client.log
 
-go run ./latency/baseline
-go run ./latency/scale
+go test ./latency -run '^$' -bench '^BenchmarkBaselineServerRun$' -benchtime 5x -timeout 0 | tee server.log
 
-# if want to use go test
-# go test --bench ^BenchmarkBaselineRun$ . -timeout 0 -benchtime 5x
-# go test --bench ^BenchmarkScalabilityRun$$ . -timeout 0 -benchtime 5x
+go test ./throuput -run '^$' -bench  -benchtime 5x -timeout 0 
 
 # Storage 
 
