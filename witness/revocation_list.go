@@ -2,6 +2,7 @@ package witness
 
 import (
 	"log"
+	"maps"
 	"math/big"
 	"slices"
 
@@ -69,4 +70,25 @@ func EmptyRevocationList() RevocationList {
 	}
 
 	return rl
+}
+
+func (gsk *GroupSecretKey) GenerateRLFromNyms(previous RevocationList, nyms map[int64][]*primitives.BigInt, version uint64) (RevocationList, error) {
+	oldEntries := make(map[int64]RevocationEntry, len(previous.Entries))
+	for _, entry := range previous.Entries {
+		oldEntries[entry.Period.Int64()] = entry
+	}
+	periods := slices.Sorted(maps.Keys(nyms))
+	rl := RevocationList{Entries: make([]RevocationEntry, len(periods))}
+	sortedNyms := make([][]*primitives.BigInt, len(periods))
+	for i, period := range periods {
+		entry, ok := oldEntries[period]
+		if !ok {
+			entry = RevocationEntry{Period: primitives.NewBigInt(period)}
+		}
+		rl.Entries[i] = entry
+		sortedNyms[i] = slices.Clone(nyms[period])
+		slices.SortFunc(sortedNyms[i], func(a, b *primitives.BigInt) int { return a.Cmp(&b.Int) })
+		sortedNyms[i] = slices.CompactFunc(sortedNyms[i], func(a, b *primitives.BigInt) bool { return a.Cmp(&b.Int) == 0 })
+	}
+	return gsk.GenerateRL(rl, sortedNyms, version)
 }
