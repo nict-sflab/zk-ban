@@ -100,7 +100,8 @@ func PrepareKeyIfNotExist(name string, gpk *witness.GroupPublicKey) {
 	fixedKey, fixedKeyErr := os.ReadFile(dump.FileName(name, "non-revocation", dump.CircuitFileNameFormat, nil) + ".gpk")
 	if err != nil || metadata[1] != core.MaxSession || nonRevocationErr != nil || fixedKeyErr != nil || !bytes.Equal(fixedKey, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...)) {
 		fmt.Println("compile")
-		dump.DumpUpdateKeys(name, gpk, dump.DumpUnsafeKeys)
+		dump.DumpNonRevocationKeys(name, gpk, dump.DumpUnsafeKeys)
+		dump.DumpMetadata(name)
 	} else {
 		fmt.Println("compile skip")
 		if metadata[0] != core.MaxPeriod {
@@ -114,8 +115,12 @@ func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.Sn
 	dump.KeyPath = TestKeyPath
 	PrepareKeyIfNotExist(name, gpk)
 
-	pk, err := load.LoadUserKey(name, "update")
-	PanicIfErr(err)
+	pk, err := load.LoadUserBasicKey("update")
+	if err != nil {
+		dump.DumpBasicKeys(dump.DumpUnsafeKeys)
+		pk, err = load.LoadUserBasicKey("update")
+		PanicIfErr(err)
+	}
 	nr, err := load.LoadUserKey(name, "non-revocation")
 	PanicIfErr(err)
 

@@ -78,7 +78,7 @@ func DumpSafeKeys(name, protocol string, params *snark.SnarkParams) {
 	dumpKeys(name, protocol, params, true)
 }
 
-func DumpBasicKeys(gpk *witness.GroupPublicKey, dumpKey DumpKeys) {
+func DumpBasicKeys(dumpKey DumpKeys) {
 	joinParams, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
 	if err != nil {
 		log.Fatalf("init join snark: %v", err)
@@ -89,9 +89,14 @@ func DumpBasicKeys(gpk *witness.GroupPublicKey, dumpKey DumpKeys) {
 		log.Fatalf("init sign snark: %v", err)
 	}
 
+	updateParams, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
+	if err != nil {
+		log.Fatalf("init update snark: %v", err)
+	}
+
 	dumpKey("", "join", joinParams)
 	dumpKey("", "sign", signParams)
-	DumpNonRevocationKeys("", gpk, dumpKey)
+	dumpKey("", "update", updateParams)
 }
 
 func DumpMetadata(name string) {
@@ -111,18 +116,6 @@ func DumpMetadata(name string) {
 	if err != nil {
 		log.Fatalf("write vk metadata: %v", err)
 	}
-}
-
-func DumpUpdateKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
-	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
-
-	if err != nil {
-		log.Fatalf("write vk metadata: %v", err)
-	}
-
-	dumpKeys(name, "update", params)
-	DumpNonRevocationKeys(name, gpk, dumpKeys)
-	DumpMetadata(name)
 }
 
 func DumpNonRevocationKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {

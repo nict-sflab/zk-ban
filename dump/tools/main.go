@@ -22,6 +22,7 @@ func main() {
 	}
 	dump.KeyPath = "../../../zk-ban-system/keys/"
 
-	dump.DumpBasicKeys(gpk, dump.DumpUnsafeKeys)
-	dump.DumpUpdateKeys("baseline", gpk, dump.DumpUnsafeKeys)
+	dump.DumpBasicKeys(dump.DumpUnsafeKeys)
+	dump.DumpNonRevocationKeys("baseline", gpk, dump.DumpUnsafeKeys)
+	dump.DumpMetadata("baseline")
 }

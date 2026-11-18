@@ -136,7 +136,7 @@ func LoadGroupManagerMetadata(name string) (*witness.RevocationListSize, error) 
 }
 
 func LoadGroupManagerUpdateKey(name string) (*snark.SizedSnarkVerifier, error) {
-	key, err := LoadGroupManagerKey(name, "update")
+	key, err := LoadBasicGroupManagerKey("update")
 	if err != nil {
 		return nil, err
 	}
