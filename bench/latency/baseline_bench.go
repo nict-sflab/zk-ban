@@ -88,7 +88,7 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 			dump.DumpUnsafeKeys(circuits.name, "non-revocation", circuits.nonRevocation)
 			circuitsByK[setting.K] = circuits
 		}
-		nonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation, setting.T)
+		nonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation)
 		test.PanicIfErr(err)
 
 		family := fmt.Sprintf("baseline-%s-D%d-E%g-T%d-K%d-deltaL%d%s", setting.Service, setting.D, setting.E, setting.T, setting.K, setting.NymCount, suffix)
@@ -211,7 +211,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 
 	signCircuit, updateCircuit := circuits.sign, circuits.update
 	authRL := witness.RevocationList{Entries: slices.Concat(rl.Entries, rl.Entries)}
-	authNonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation, len(authRL.Entries))
+	authNonRevocationParams, err := snark.NewNonRevocationParams(circuits.nonRevocation)
 	test.PanicIfErr(err)
 	authNonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, authRL, authNonRevocationParams)
 	test.PanicIfErr(err)

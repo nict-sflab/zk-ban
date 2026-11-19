@@ -8,8 +8,7 @@ import (
 )
 
 type NonRevocationVerifyingKey struct {
-	Groth16    *groth16bls.VerifyingKey
-	MaxPeriods int
+	Groth16 *groth16bls.VerifyingKey
 }
 
 type NonRevocationParams struct {
@@ -17,10 +16,10 @@ type NonRevocationParams struct {
 	VerifyKey *NonRevocationVerifyingKey
 }
 
-func NewNonRevocationParams(params *SnarkParams, maxPeriods int) (*NonRevocationParams, error) {
+func NewNonRevocationParams(params *SnarkParams) (*NonRevocationParams, error) {
 	vk, ok := params.VerifyKey.(*groth16bls.VerifyingKey)
-	if !ok || maxPeriods < 1 {
-		return nil, errors.New("non-revocation linking requires BLS12-381 and a positive period limit")
+	if !ok {
+		return nil, errors.New("non-revocation linking requires BLS12-381")
 	}
 	_, _, _, generator := bls381.Generators()
 	if !vk.G2.Gamma.Equal(&generator) {
@@ -28,6 +27,6 @@ func NewNonRevocationParams(params *SnarkParams, maxPeriods int) (*NonRevocation
 	}
 	return &NonRevocationParams{
 		SnarkParams: params,
-		VerifyKey:   &NonRevocationVerifyingKey{Groth16: vk, MaxPeriods: maxPeriods},
+		VerifyKey:   &NonRevocationVerifyingKey{Groth16: vk},
 	}, nil
 }

@@ -31,9 +31,6 @@ func ProveNonRevocation(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry,
 }
 
 func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.NonRevocationParams) ([]*groth16bls.Proof, error) {
-	if len(rl.Entries) > prover.VerifyKey.MaxPeriods {
-		return nil, errors.New("invalid non-revocation period count")
-	}
 	proofs := make([]*groth16bls.Proof, len(rl.Entries))
 	parallelism := min(8, max(1, runtime.GOMAXPROCS(0)/2))
 	proofErrors := make([]error, len(rl.Entries))
@@ -62,7 +59,7 @@ func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, pr
 }
 
 func PrepareNonRevocation(rl zkbanw.RevocationList, key *snark.NonRevocationVerifyingKey) (*PreparedNonRevocation, error) {
-	if len(rl.Entries) == 0 || len(rl.Entries) > key.MaxPeriods {
+	if len(rl.Entries) == 0 {
 		return nil, errors.New("invalid non-revocation period count")
 	}
 	prepared := &PreparedNonRevocation{

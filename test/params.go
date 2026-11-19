@@ -61,7 +61,7 @@ func PrepareCircuit(rl witness.RevocationList, gpk *witness.GroupPublicKey) (*sn
 	nonRevocationSnark, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
 	PanicIfErr(err)
 
-	nr, err := snark.NewNonRevocationParams(nonRevocationSnark, len(rl.Entries))
+	nr, err := snark.NewNonRevocationParams(nonRevocationSnark)
 	PanicIfErr(err)
 	return joinSnark, signSnark, updateSnark, nr
 }
@@ -79,7 +79,7 @@ func PrepareUpdateKey(_ string, gpk *witness.GroupPublicKey) (*snark.SnarkProver
 
 	PanicIfErr(err)
 
-	nr, err := snark.NewNonRevocationParams(nonRevocationSnark, core.MaxPeriod)
+	nr, err := snark.NewNonRevocationParams(nonRevocationSnark)
 	PanicIfErr(err)
 	return updateSnark.Prover(), nr, &snark.SizedSnarkVerifier{
 		NonRevocationKey:       nr.VerifyKey,
@@ -129,7 +129,7 @@ func PrepareUpdateKeyCached(name string, gpk *witness.GroupPublicKey) (*snark.Sn
 
 	params, err := snark.NewNonRevocationParams(&snark.SnarkParams{
 		ConstraintSystem: nr.ConstraintSystem, ProveKey: nr.ProveKey, VerifyKey: *vk.NonRevocationVerifyKey,
-	}, core.MaxPeriod)
+	})
 	PanicIfErr(err)
 	vk.NonRevocationKey = params.VerifyKey
 	return pk, params, vk

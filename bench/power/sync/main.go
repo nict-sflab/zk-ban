@@ -47,7 +47,7 @@ func main() {
 		min(len(rl.Entries), min(8, max(1, runtime.GOMAXPROCS(0)/2))), runtime.GOMAXPROCS(0))
 	base, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(params.GPK))
 	test.PanicIfErr(err)
-	prover, err := snark.NewNonRevocationParams(base, selected.T)
+	prover, err := snark.NewNonRevocationParams(base)
 	test.PanicIfErr(err)
 	fmt.Printf("constraints=%d phase=warmup\n", base.ConstraintSystem.GetNbConstraints())
 	_, err = zkban.ProveNonRevocations(params.USK, rl, prover)

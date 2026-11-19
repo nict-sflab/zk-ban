@@ -36,7 +36,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 			rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 			test.PanicIfErr(err)
 
-			nonRevocationParams, err := snark.NewNonRevocationParams(nonRevocationCircuit.SnarkParams, setting.T)
+			nonRevocationParams, err := snark.NewNonRevocationParams(nonRevocationCircuit.SnarkParams)
 			test.PanicIfErr(err)
 			nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
 			test.PanicIfErr(err)
