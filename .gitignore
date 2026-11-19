@@ -30,3 +30,5 @@ example/example
 *.pprof
 tmp/
 *.bin.gpk
+/bench/power/results/
+/bench/power/sync-power
