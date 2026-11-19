@@ -13,11 +13,11 @@ func BenchSync(root, itemName, fileName string, result Result) {
 	params := test.PrepareParams()
 	test.PrepareKeyIfNotExist(fileName, params.GPK)
 
-	cs, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.CircuitFileNameFormat, nil))
+	cs, err := os.Stat(dump.FileName(fileName, "sync", dump.CircuitFileNameFormat, nil))
 	test.PanicIfErr(err)
-	pk, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.ProverKeyFileNameFormat, nil))
+	pk, err := os.Stat(dump.FileName(fileName, "sync", dump.ProverKeyFileNameFormat, nil))
 	test.PanicIfErr(err)
-	vk, err := os.Stat(dump.FileName(fileName, "non-revocation", dump.VerifierKeyFileNameFormat, nil))
+	vk, err := os.Stat(dump.FileName(fileName, "sync", dump.VerifierKeyFileNameFormat, nil))
 	test.PanicIfErr(err)
 
 	StoreSize(itemName, "pk", root, int(pk.Size()), result)

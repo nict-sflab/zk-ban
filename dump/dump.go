@@ -118,14 +118,14 @@ func DumpMetadata(name string) {
 	}
 }
 
-func DumpNonRevocationKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
-	params, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
+func DumpSyncKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
+	params, err := snark.InitSNARK(circuit.NewSyncCircuit(gpk))
 	if err != nil {
-		log.Fatalf("init non-revocation snark: %v", err)
+		log.Fatalf("init sync snark: %v", err)
 	}
-	dumpKeys(name, "non-revocation", params)
-	keyFileName := FileName(name, "non-revocation", CircuitFileNameFormat, nil) + ".gpk"
-	if err := os.WriteFile(keyFileName, append([]byte{circuit.NonRevocationCircuitVersion}, gpk.Bytes()...), 0o644); err != nil {
-		log.Fatalf("write non-revocation group public key: %v", err)
+	dumpKeys(name, "sync", params)
+	keyFileName := FileName(name, "sync", CircuitFileNameFormat, nil) + ".gpk"
+	if err := os.WriteFile(keyFileName, append([]byte{circuit.SyncCircuitVersion}, gpk.Bytes()...), 0o644); err != nil {
+		log.Fatalf("write sync group public key: %v", err)
 	}
 }

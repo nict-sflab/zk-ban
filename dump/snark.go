@@ -47,8 +47,8 @@ func MakeUpdateCircuit() ([]byte, []byte, error) {
 	return Prepare(&circuit.UpdateCircuit{})
 }
 
-func MakeNonRevocationCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
-	cc, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(gpk))
+func MakeSyncCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
+	cc, err := snark.InitSNARK(circuit.NewSyncCircuit(gpk))
 	if err != nil {
 		return nil, nil, err
 	}

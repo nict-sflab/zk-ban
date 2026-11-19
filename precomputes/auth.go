@@ -28,16 +28,16 @@ func (circuit *AuthCircuit) Define(api frontend.API) error {
 }
 
 type PreparedAuthVerifyingKey struct {
-	key              *groth16_bls12381.VerifyingKey
-	nonRevocationKey *snark.NonRevocationVerifyingKey
+	key     *groth16_bls12381.VerifyingKey
+	syncKey *snark.SyncVerifyingKey
 }
 
-func NewAuthVerificationKeyBLS12381(gk groth16.VerifyingKey, nonRevocationKey *snark.NonRevocationVerifyingKey) (*PreparedAuthVerifyingKey, error) {
+func NewAuthVerificationKeyBLS12381(gk groth16.VerifyingKey, syncKey *snark.SyncVerifyingKey) (*PreparedAuthVerifyingKey, error) {
 	key, ok := gk.(*groth16_bls12381.VerifyingKey)
 	if !ok {
 		return nil, errors.New("LinkG16 requires BLS12-381")
 	}
-	return &PreparedAuthVerifyingKey{key: key, nonRevocationKey: nonRevocationKey}, nil
+	return &PreparedAuthVerifyingKey{key: key, syncKey: syncKey}, nil
 }
 
 // PrecomputeVerify binds the prepared inputs to the period, revocation list, and
@@ -54,11 +54,11 @@ func (vk *PreparedAuthVerifyingKey) PrecomputeVerify(
 		return nil, err
 	}
 
-	nr, err := zkban.PrepareNonRevocation(rl, vk.nonRevocationKey)
+	syncInputs, err := zkban.SyncPrepare(rl, vk.syncKey)
 	if err != nil {
 		return nil, err
 	}
-	return &PreparedInputs{Protocol: pubWit.Vector().(fr.Vector)[1:], NonRevocation: nr}, nil
+	return &PreparedInputs{Protocol: pubWit.Vector().(fr.Vector)[1:], Sync: syncInputs}, nil
 }
 
 func (vk *PreparedAuthVerifyingKey) VerifyPrepared(
@@ -70,5 +70,5 @@ func (vk *PreparedAuthVerifyingKey) VerifyPrepared(
 	public[0].SetBigInt(&authRequest.Commit.Nym.Int)
 	public[1].SetBigInt(&authRequest.Commit.Sigma.Int)
 	public[2].SetBigInt(&message.Int)
-	return prepare.NonRevocation.VerifyLinked(authRequest.Proof, public, vk.key)
+	return prepare.Sync.VerifyLinked(authRequest.Proof, public, vk.key)
 }

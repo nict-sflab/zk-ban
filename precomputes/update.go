@@ -27,16 +27,16 @@ func (circuit *UpdateCircuit) Define(api frontend.API) error {
 }
 
 type PreparedUpdateRequestVerifyingKey struct {
-	key              *groth16_bls12381.VerifyingKey
-	nonRevocationKey *snark.NonRevocationVerifyingKey
+	key     *groth16_bls12381.VerifyingKey
+	syncKey *snark.SyncVerifyingKey
 }
 
-func NewUpdateVerificationKeyBLS12381(gk groth16.VerifyingKey, nonRevocationKey *snark.NonRevocationVerifyingKey) (*PreparedUpdateRequestVerifyingKey, error) {
+func NewUpdateVerificationKeyBLS12381(gk groth16.VerifyingKey, syncKey *snark.SyncVerifyingKey) (*PreparedUpdateRequestVerifyingKey, error) {
 	key, ok := gk.(*groth16_bls12381.VerifyingKey)
 	if !ok {
 		return nil, errors.New("LinkG16 requires BLS12-381")
 	}
-	return &PreparedUpdateRequestVerifyingKey{key: key, nonRevocationKey: nonRevocationKey}, nil
+	return &PreparedUpdateRequestVerifyingKey{key: key, syncKey: syncKey}, nil
 }
 
 // PrecomputeVerify must be called again when the periods, list, or group key change.
@@ -56,11 +56,11 @@ func (vk *PreparedUpdateRequestVerifyingKey) PrecomputeVerify(
 		return nil, err
 	}
 
-	nr, err := zkban.PrepareNonRevocation(rl, vk.nonRevocationKey)
+	syncInputs, err := zkban.SyncPrepare(rl, vk.syncKey)
 	if err != nil {
 		return nil, err
 	}
-	return &PreparedInputs{Protocol: pubWit.Vector().(fr.Vector)[1:], NonRevocation: nr}, nil
+	return &PreparedInputs{Protocol: pubWit.Vector().(fr.Vector)[1:], Sync: syncInputs}, nil
 }
 
 func (vk *PreparedUpdateRequestVerifyingKey) VerifyPrepared(
@@ -70,5 +70,5 @@ func (vk *PreparedUpdateRequestVerifyingKey) VerifyPrepared(
 	public := slices.Clone(prepare.Protocol)
 	public[0].SetBigInt(&updateRequest.UpdateTicket.Number.Int)
 	public[2].SetBigInt(&updateRequest.PublicKey.Number.Int)
-	return prepare.NonRevocation.VerifyLinked(updateRequest.Proof, public, vk.key)
+	return prepare.Sync.VerifyLinked(updateRequest.Proof, public, vk.key)
 }

@@ -17,7 +17,7 @@ type UpdateRequest struct {
 	Proof        *linkg16.Proof
 }
 
-func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, nonRevocationProofs []*groth16bls.Proof, nonRevocationKey *snark.NonRevocationVerifyingKey) (*UpdateRequest, error) {
+func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, syncProofs []*groth16bls.Proof, syncKey *snark.SyncVerifyingKey) (*UpdateRequest, error) {
 	ticket, err := signer.UserSecretKey.OneTimeTicket(signer.Period)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 	if err != nil {
 		return nil, err
 	}
-	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, nonRevocationProofs, nonRevocationKey)
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, syncProofs, syncKey)
 	if err != nil {
 		return nil, err
 	}
@@ -55,13 +55,13 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 	return &updateReq, nil
 }
 
-func (request *UpdateRequest) Verify(nextPeriod int64, lastPeriod int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, nonRevocationVerifyKey *snark.NonRevocationVerifyingKey) error {
+func (request *UpdateRequest) Verify(nextPeriod int64, lastPeriod int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, syncVerifyKey *snark.SyncVerifyingKey) error {
 	pubWit, err := circuit.NewPublicUpdateCircuitWitness(nextPeriod, request.PublicKey, request.UpdateTicket, lastPeriod, gpk)
 	if err != nil {
 		return err
 	}
 
-	prepared, err := PrepareNonRevocation(rl, nonRevocationVerifyKey)
+	prepared, err := SyncPrepare(rl, syncVerifyKey)
 	if err != nil {
 		return err
 	}

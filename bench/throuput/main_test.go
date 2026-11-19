@@ -22,7 +22,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 
 	b.Logf("GOMAXPROCS=%d", runtime.GOMAXPROCS(0))
 	params := test.PrepareParams()
-	_, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(test.EmptyRevocationList(), params.GPK)
+	_, signCircuit, updateCircuit, syncCircuit := test.PrepareCircuit(test.EmptyRevocationList(), params.GPK)
 
 	for _, setting := range settings {
 		if setting.Service != "twitch" || (setting.D != 30 && setting.D != 120) || setting.E != 16.2 || setting.K != core.MaxSession {
@@ -36,22 +36,22 @@ func BenchmarkServerThroughput(b *testing.B) {
 			rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 			test.PanicIfErr(err)
 
-			nonRevocationParams, err := snark.NewNonRevocationParams(nonRevocationCircuit.SnarkParams)
+			syncParams, err := snark.NewSyncParams(syncCircuit.SnarkParams)
 			test.PanicIfErr(err)
-			nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationParams)
+			syncProofs, err := zkban.SyncProves(params.USK, rl, syncParams)
 			test.PanicIfErr(err)
-			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 
-			authVK, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, nonRevocationParams.VerifyKey)
+			authVK, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 
 			authPrepared, err := authVK.PrecomputeVerify(params.Period, rl, params.GPK)
 			test.PanicIfErr(err)
 
-			request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), nonRevocationProofs, nonRevocationParams.VerifyKey)
+			request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
-			updateVK, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, nonRevocationParams.VerifyKey)
+			updateVK, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 			updatePrepared, err := updateVK.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 			test.PanicIfErr(err)

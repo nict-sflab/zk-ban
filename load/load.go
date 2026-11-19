@@ -145,16 +145,16 @@ func LoadGroupManagerUpdateKey(name string) (*snark.SizedSnarkVerifier, error) {
 	if err != nil {
 		return nil, err
 	}
-	nonRevocationKey, err := LoadGroupManagerKey(name, "non-revocation")
+	syncKey, err := LoadGroupManagerKey(name, "sync")
 	if err != nil {
 		return nil, err
 	}
 
 	verifier := snark.SizedSnarkVerifier{
-		VerifyKey:              key,
-		NonRevocationVerifyKey: nonRevocationKey,
-		RLSize:                 *metadata,
-		Name:                   name,
+		VerifyKey:     key,
+		SyncVerifyKey: syncKey,
+		RLSize:        *metadata,
+		Name:          name,
 	}
 
 	return &verifier, nil

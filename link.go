@@ -12,11 +12,11 @@ import (
 	"github.com/consensys/gnark/backend/witness"
 )
 
-func proveLinked(proof groth16.Proof, public witness.Witness, usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, key groth16.VerifyingKey, periods []*groth16bls.Proof, nonRevocationKey *snark.NonRevocationVerifyingKey) (*linkg16.Proof, error) {
+func proveLinked(proof groth16.Proof, public witness.Witness, usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, key groth16.VerifyingKey, periods []*groth16bls.Proof, syncKey *snark.SyncVerifyingKey) (*linkg16.Proof, error) {
 	if len(periods) != len(rl.Entries) {
-		return nil, errors.New("non-revocation proof count does not match revocation list")
+		return nil, errors.New("sync proof count does not match revocation list")
 	}
-	prepared, err := PrepareNonRevocation(rl, nonRevocationKey)
+	prepared, err := SyncPrepare(rl, syncKey)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func proveLinked(proof groth16.Proof, public witness.Witness, usk *zkbanw.UserSe
 	return linkg16.Link([]fr.Element{hidden}, proofs, keys, known)
 }
 
-func (prepared *PreparedNonRevocation) VerifyLinked(proof *linkg16.Proof, public fr.Vector, key groth16.VerifyingKey) error {
+func (prepared *PreparedSync) VerifyLinked(proof *linkg16.Proof, public fr.Vector, key groth16.VerifyingKey) error {
 	keys := make([]*groth16bls.VerifyingKey, 1+len(prepared.keys))
 	keys[0] = key.(*groth16bls.VerifyingKey)
 	copy(keys[1:], prepared.keys)

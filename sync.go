@@ -13,13 +13,13 @@ import (
 	groth16bls "github.com/consensys/gnark/backend/groth16/bls12-381"
 )
 
-type PreparedNonRevocation struct {
+type PreparedSync struct {
 	keys  []*groth16bls.VerifyingKey
 	known [][]fr.Element
 }
 
-func ProveNonRevocation(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry, prover *snark.NonRevocationParams) (*groth16bls.Proof, error) {
-	wit, err := circuit.NewNonRevocationWitness(usk, entry)
+func SyncProve(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry, prover *snark.SyncParams) (*groth16bls.Proof, error) {
+	wit, err := circuit.NewSyncWitness(usk, entry)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func ProveNonRevocation(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry,
 	return proof.(*groth16bls.Proof), nil
 }
 
-func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.NonRevocationParams) ([]*groth16bls.Proof, error) {
+func SyncProves(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.SyncParams) ([]*groth16bls.Proof, error) {
 	proofs := make([]*groth16bls.Proof, len(rl.Entries))
 	parallelism := min(8, max(1, runtime.GOMAXPROCS(0)/2))
 	proofErrors := make([]error, len(rl.Entries))
@@ -40,7 +40,7 @@ func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, pr
 		go func(worker int) {
 			defer wg.Done()
 			for i := worker; i < len(rl.Entries); i += parallelism {
-				proof, err := ProveNonRevocation(usk, rl.Entries[i], prover)
+				proof, err := SyncProve(usk, rl.Entries[i], prover)
 				if err != nil {
 					proofErrors[i] = err
 					return
@@ -58,16 +58,16 @@ func ProveNonRevocations(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, pr
 	return proofs, nil
 }
 
-func PrepareNonRevocation(rl zkbanw.RevocationList, key *snark.NonRevocationVerifyingKey) (*PreparedNonRevocation, error) {
+func SyncPrepare(rl zkbanw.RevocationList, key *snark.SyncVerifyingKey) (*PreparedSync, error) {
 	if len(rl.Entries) == 0 {
-		return nil, errors.New("invalid non-revocation period count")
+		return nil, errors.New("invalid sync period count")
 	}
-	prepared := &PreparedNonRevocation{
+	prepared := &PreparedSync{
 		keys:  make([]*groth16bls.VerifyingKey, len(rl.Entries)),
 		known: make([][]fr.Element, len(rl.Entries)),
 	}
 	for i, entry := range rl.Entries {
-		wit, err := circuit.NewPublicNonRevocationWitness(entry)
+		wit, err := circuit.NewPublicSyncWitness(entry)
 		if err != nil {
 			return nil, err
 		}

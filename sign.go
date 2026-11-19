@@ -17,7 +17,7 @@ type Signature struct {
 	Proof  *linkg16.Proof
 }
 
-func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, nonRevocationProofs []*groth16bls.Proof, nonRevocationKey *snark.NonRevocationVerifyingKey) (*Signature, error) {
+func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, syncProofs []*groth16bls.Proof, syncKey *snark.SyncVerifyingKey) (*Signature, error) {
 	r := primitives.RandBigInt()
 
 	comm, err := signer.CommitSign(m, r, counter)
@@ -39,7 +39,7 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 	if err != nil {
 		return nil, err
 	}
-	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, nonRevocationProofs, nonRevocationKey)
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, syncProofs, syncKey)
 	if err != nil {
 		return nil, err
 	}
@@ -50,13 +50,13 @@ func Sign(m *primitives.BigInt, counter int64, signer *zkbanw.Signer, rl zkbanw.
 	return &signature, nil
 }
 
-func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, nonRevocationVerifyKey *snark.NonRevocationVerifyingKey) error {
+func (signature *Signature) Verify(m *primitives.BigInt, period int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, syncVerifyKey *snark.SyncVerifyingKey) error {
 	pubWit, err := circuit.NewPublicSignWitness(m, signature.Commit, period, gpk)
 	if err != nil {
 		return err
 	}
 
-	prepared, err := PrepareNonRevocation(rl, nonRevocationVerifyKey)
+	prepared, err := SyncPrepare(rl, syncVerifyKey)
 	if err != nil {
 		return err
 	}

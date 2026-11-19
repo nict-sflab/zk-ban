@@ -36,11 +36,11 @@ func main() {
 	storage.StoreBufSize("gpk", "baseline", "baseline", gpk.Bytes(), result)
 
 	rl := test.EmptyRevocationList()
-	joinCircuit, signCircuit, updateCircuit, nonRevocationCircuit := test.PrepareCircuit(rl, params.GPK)
+	joinCircuit, signCircuit, updateCircuit, syncCircuit := test.PrepareCircuit(rl, params.GPK)
 
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
 	storage.StoreCircuitObjectSize("sign-only", "baseline", signCircuit, result)
-	storage.StoreCircuitObjectSize("sync", "baseline", nonRevocationCircuit.SnarkParams, result)
+	storage.StoreCircuitObjectSize("sync", "baseline", syncCircuit.SnarkParams, result)
 
 	for _, kind := range []string{"cs", "pk", "vk"} {
 		total := result["baseline"]["sign-only"][kind] + result["baseline"]["sync"][kind]
@@ -62,7 +62,7 @@ func main() {
 	rl, err = params.GSK.GenerateRL(rl, nyms, 1)
 	test.PanicIfErr(err)
 
-	nonRevocationProofs, err := zkban.ProveNonRevocations(params.USK, rl, nonRevocationCircuit)
+	syncProofs, err := zkban.SyncProves(params.USK, rl, syncCircuit)
 	test.PanicIfErr(err)
 
 	signature, err := zkban.Sign(
@@ -72,8 +72,8 @@ func main() {
 		rl,
 		params.GPK,
 		signCircuit.Prover(),
-		nonRevocationProofs,
-		nonRevocationCircuit.VerifyKey,
+		syncProofs,
+		syncCircuit.VerifyKey,
 	)
 	test.PanicIfErr(err)
 
@@ -83,8 +83,8 @@ func main() {
 		rl,
 		params.GPK,
 		updateCircuit.Prover(),
-		nonRevocationProofs,
-		nonRevocationCircuit.VerifyKey,
+		syncProofs,
+		syncCircuit.VerifyKey,
 	)
 	test.PanicIfErr(err)
 

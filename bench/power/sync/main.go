@@ -45,24 +45,24 @@ func main() {
 	fmt.Printf("zk-BAN sync: service=twitch D=%d E=%g T=%d K=%d deltaL=%d measured_periods=%d measured_nyms=%d workers=%d gomaxprocs=%d iterations=1 warmups=1\n",
 		selected.D, selected.E, selected.T, selected.K, selected.NymCount, len(rl.Entries), measuredNyms,
 		min(len(rl.Entries), min(8, max(1, runtime.GOMAXPROCS(0)/2))), runtime.GOMAXPROCS(0))
-	base, err := snark.InitSNARK(circuit.NewNonRevocationCircuit(params.GPK))
+	base, err := snark.InitSNARK(circuit.NewSyncCircuit(params.GPK))
 	test.PanicIfErr(err)
-	prover, err := snark.NewNonRevocationParams(base)
+	prover, err := snark.NewSyncParams(base)
 	test.PanicIfErr(err)
 	fmt.Printf("constraints=%d phase=warmup\n", base.ConstraintSystem.GetNbConstraints())
-	_, err = zkban.ProveNonRevocations(params.USK, rl, prover)
+	_, err = zkban.SyncProves(params.USK, rl, prover)
 	test.PanicIfErr(err)
 	runtime.GC()
 
 	var start, end unix.Timespec
 	test.PanicIfErr(unix.ClockGettime(unix.CLOCK_BOOTTIME, &start))
-	proofs, err := zkban.ProveNonRevocations(params.USK, rl, prover)
+	proofs, err := zkban.SyncProves(params.USK, rl, prover)
 	test.PanicIfErr(unix.ClockGettime(unix.CLOCK_BOOTTIME, &end))
 	test.PanicIfErr(err)
 	fmt.Printf("pid=%d clock=CLOCK_BOOTTIME start_ns=%d end_ns=%d iterations=1\n", os.Getpid(), start.Nano(), end.Nano())
 
 	for i, proof := range proofs {
-		wit, err := circuit.NewNonRevocationWitness(params.USK, rl.Entries[i])
+		wit, err := circuit.NewSyncWitness(params.USK, rl.Entries[i])
 		test.PanicIfErr(err)
 		public, err := wit.Public()
 		test.PanicIfErr(err)

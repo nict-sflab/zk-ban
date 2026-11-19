@@ -15,9 +15,9 @@ import (
 )
 
 // Bump this when the circuit changes to invalidate cached setup keys.
-const NonRevocationCircuitVersion byte = 11
+const SyncCircuitVersion byte = 11
 
-type NonRevocationCircuit struct {
+type SyncCircuit struct {
 	// This first public wire is hidden by LinkG16 and shared across periods.
 	UserSecretKey frontend.Variable `gnark:",public"`
 
@@ -26,16 +26,16 @@ type NonRevocationCircuit struct {
 	GroupPublicKey eddsa.PublicKey `gnark:"-"`
 }
 
-func NewNonRevocationCircuit(gpk *zkbanw.GroupPublicKey) *NonRevocationCircuit {
-	circuit := &NonRevocationCircuit{}
+func NewSyncCircuit(gpk *zkbanw.GroupPublicKey) *SyncCircuit {
+	circuit := &SyncCircuit{}
 	circuit.RevocationEntry.Accumulators = make([]Accumulator, core.MaxSession)
 	circuit.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
 	return circuit
 }
 
-func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
+func (circuit *SyncCircuit) Define(api frontend.API) error {
 	if circuit.GroupPublicKey.A.X == nil || circuit.GroupPublicKey.A.Y == nil {
-		return errors.New("non-revocation circuit requires a fixed group public key")
+		return errors.New("sync circuit requires a fixed group public key")
 	}
 	curve, err := twistededwards.NewEdCurve(api, snark.TwistededwardsCurve)
 	if err != nil {
@@ -49,8 +49,8 @@ func (circuit *NonRevocationCircuit) Define(api frontend.API) error {
 	return circuit.RevocationEntry.CheckRevocation(circuit.UserSecretKey, circuit.GroupPublicKey, sharedCurve)
 }
 
-func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry) (witness.Witness, error) {
-	assign := &NonRevocationCircuit{
+func NewSyncWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry) (witness.Witness, error) {
+	assign := &SyncCircuit{
 		UserSecretKey:   usk.Number.Int,
 		RevocationEntry: NewRevocationEntryAssigned(entry),
 	}
@@ -65,7 +65,7 @@ func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationE
 			return len(nyms) > 0 && nyms[len(nyms)-1] != nil && nyms[len(nyms)-1].Cmp(&nym.Int) >= 0
 		})
 		if groupIndex == len(entry.Accumulators) {
-			return nil, errors.New("missing non-revocation accumulator")
+			return nil, errors.New("missing sync accumulator")
 		}
 		accumulator := entry.Accumulators[groupIndex]
 		tree, ok := trees[groupIndex]
@@ -80,7 +80,7 @@ func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationE
 			return accumulator.Nyms[k].Cmp(&nym.Int) >= 0
 		}) - 1
 		if pairIndex < 0 {
-			return nil, errors.New("missing non-revocation interval")
+			return nil, errors.New("missing sync interval")
 		}
 		assigned := &assign.RevocationEntry.Accumulators[counter]
 		assigned.Left, assigned.Right = accumulator.Nyms[pairIndex].Int, accumulator.Nyms[pairIndex+1].Int
@@ -95,8 +95,8 @@ func NewNonRevocationWitness(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationE
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }
 
-func NewPublicNonRevocationWitness(entry zkbanw.RevocationEntry) (witness.Witness, error) {
-	assign := &NonRevocationCircuit{
+func NewPublicSyncWitness(entry zkbanw.RevocationEntry) (witness.Witness, error) {
+	assign := &SyncCircuit{
 		UserSecretKey: 0, RevocationEntry: NewRevocationEntryAssigned(entry),
 	}
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())

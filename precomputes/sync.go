@@ -6,6 +6,6 @@ import (
 )
 
 type PreparedInputs struct {
-	Protocol      fr.Vector
-	NonRevocation *zkban.PreparedNonRevocation
+	Protocol fr.Vector
+	Sync     *zkban.PreparedSync
 }
