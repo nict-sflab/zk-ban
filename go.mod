@@ -7,9 +7,10 @@ replace github.com/akakou/gnark-precomputes => ../gnark-precomputes
 replace linkg16 => ../linkg16
 
 require (
-	github.com/consensys/gnark v0.16.4
-	github.com/consensys/gnark-crypto v0.22.0
+	github.com/consensys/gnark v0.16.5
+	github.com/consensys/gnark-crypto v0.22.1-0.20261109214502-1b28c4e97311
 	github.com/stretchr/testify v1.12.1
+	golang.org/x/sys v0.49.0
 	linkg16 v0.0.0
 )
 
@@ -25,6 +26,5 @@ require (
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/sync v0.24.0 // indirect
 )
