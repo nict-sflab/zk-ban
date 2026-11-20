@@ -1,0 +1,15 @@
+goos: android
+goarch: arm64
+pkg: github.com/akakou/zk-ban/bench/latency
+BenchmarkBaselineClientRun/baseline--request-join-8         	       5	  27677824 ns/op
+BenchmarkBaselineClientRun/baseline--auth-load-prove-8      	       5	   8320435 ns/op
+BenchmarkBaselineClientRun/baseline--update-load-prove-8    	       5	   8063110 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D1-E111-T35-K5-deltaL1979377--sync-load-prove-8         	       5	  33603882 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D1-E111-T35-K5-deltaL1979377--sync-prove-8              	       5	17793775017 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D1-E111-T35-K5--auth-prove-8                            	       5	 521478076 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D1-E111-T35-K5--update-prove-8                          	       5	 387890235 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D90-E111-T186-K5-deltaL4184393--sync-prove-8            	       5	96218687905 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D90-E111-T186-K5--auth-prove-8                          	       5	1632697218 ns/op
+BenchmarkBaselineClientRun/baseline-tiktok-D90-E111-T186-K5--update-prove-8                        	       5	 833424065 ns/op
+PASS
+ok  	github.com/akakou/zk-ban/bench/latency	1255.481s
