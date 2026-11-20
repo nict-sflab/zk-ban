@@ -1,0 +1,21 @@
+goos: linux
+goarch: amd64
+pkg: github.com/akakou/zk-ban/bench/latency
+cpu: Intel(R) Core(TM) i9-14900
+BenchmarkBaselineServerRun/baseline--verify-joinreq-32         	       1	    978990 ns/op
+BenchmarkBaselineServerRun/baseline--issue-credential-32       	       1	     94383 ns/op
+BenchmarkBaselineServerRun/baseline--auth-load-verify-32       	       1	    559304 ns/op
+BenchmarkBaselineServerRun/baseline--update-load-verify-32     	       1	    566939 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35-deltaL1979377--generate-rl-32         	       1	36520601377 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35-K5-deltaL1979377--sync-load-verify-32 	       1	    597207 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35-K5--auth-precomputes-32               	       1	   1866819 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35--auth-verify-32                       	       1	 141637722 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35-K5--update-precomputes-32             	       1	   1038578 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D1-E111-T35--update-verify-32                     	       1	  74453473 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D90-E111-T186-deltaL4184393--generate-rl-32       	       1	77017181759 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D90-E111-T186-K5--auth-precomputes-32             	       1	   8363471 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D90-E111-T186--auth-verify-32                     	       1	 726836128 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D90-E111-T186-K5--update-precomputes-32           	       1	   4265037 ns/op
+BenchmarkBaselineServerRun/baseline-tiktok-D90-E111-T186--update-verify-32                   	       1	 367139859 ns/op
+PASS
+ok  	github.com/akakou/zk-ban/bench/latency	376.543s
