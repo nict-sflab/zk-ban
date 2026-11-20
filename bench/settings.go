@@ -19,6 +19,9 @@ type Setting struct {
 	E                 float64
 }
 
+// var KList = []int{5, 10, 15, 20}
+var KList = []int{5}
+
 func Settings() ([]Setting, error) {
 	records, err := csv.NewReader(strings.NewReader(settingsCSV)).ReadAll()
 	if err != nil {
@@ -66,7 +69,7 @@ func Settings() ([]Setting, error) {
 		if err != nil || nymCount < 0 {
 			return nil, fmt.Errorf("settings.csv: invalid ΔL %q", record[nymColumn])
 		}
-		for _, k := range []int{5, 10, 15, 20} {
+		for _, k := range KList {
 			settings = append(settings, Setting{Service: strings.TrimSpace(record[serviceColumn]), D: d, E: e, T: t, K: k, NymCount: nymCount})
 		}
 	}
