@@ -12,7 +12,7 @@ sync-run "go test ./latency -run '^$' -bench '^BenchmarkBaselineClientRun$' -ben
 
 go test ./latency -run '^$' -bench '^BenchmarkBaselineServerRun$' -benchtime 5x -timeout 0 | tee server.log
 
-go test ./throuput -run '^$' -bench  -benchtime 5x -timeout 0 
+cd ./throuput && go test -bench ./ -benchtime 5x -timeout 0 | tee throughput.log
 
 # Storage 
 
