@@ -1,7 +1,6 @@
 package zkban
 
 import (
-	"errors"
 	"linkg16"
 
 	"github.com/akakou/zk-ban/snark"
@@ -12,23 +11,20 @@ import (
 	"github.com/consensys/gnark/backend/witness"
 )
 
-func proveLinked(proof groth16.Proof, public witness.Witness, usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, key groth16.VerifyingKey, periods []*groth16bls.Proof, syncKey *snark.SyncVerifyingKey) (*linkg16.Proof, error) {
-	if len(periods) != len(rl.Entries) {
-		return nil, errors.New("sync proof count does not match revocation list")
-	}
-	prepared, err := SyncPrepare(rl, syncKey)
-	if err != nil {
-		return nil, err
-	}
+func proveLinked(proof groth16.Proof, public witness.Witness, usk *zkbanw.UserSecretKey, key groth16.VerifyingKey, periods []*SyncProof, syncKey *snark.SyncVerifyingKey) (*linkg16.Proof, error) {
 	proofs := make([]*groth16bls.Proof, 1+len(periods))
 	proofs[0] = proof.(*groth16bls.Proof)
-	copy(proofs[1:], periods)
 	keys := make([]*groth16bls.VerifyingKey, len(proofs))
 	keys[0] = key.(*groth16bls.VerifyingKey)
-	copy(keys[1:], prepared.keys)
 	known := make([][]fr.Element, len(proofs))
 	known[0] = public.Vector().(fr.Vector)[1:]
-	copy(known[1:], prepared.known)
+	for i, period := range periods {
+		proofs[i+1] = period.Proof
+		keys[i+1] = syncKey.Groth16
+		known[i+1] = make([]fr.Element, 2)
+		known[i+1][0].SetUint64(period.Version)
+		known[i+1][1].SetBigInt(&period.Period.Int)
+	}
 	var hidden fr.Element
 	hidden.SetBigInt(&usk.Number.Int)
 	return linkg16.Link([]fr.Element{hidden}, proofs, keys, known)

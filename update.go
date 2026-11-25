@@ -8,7 +8,6 @@ import (
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
-	groth16bls "github.com/consensys/gnark/backend/groth16/bls12-381"
 )
 
 type UpdateRequest struct {
@@ -17,7 +16,7 @@ type UpdateRequest struct {
 	Proof        *linkg16.Proof
 }
 
-func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, syncProofs []*groth16bls.Proof, syncKey *snark.SyncVerifyingKey) (*UpdateRequest, error) {
+func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, syncProofs []*SyncProof, syncKey *snark.SyncVerifyingKey) (*UpdateRequest, error) {
 	ticket, err := signer.UserSecretKey.OneTimeTicket(signer.Period)
 	if err != nil {
 		return nil, err
@@ -42,7 +41,7 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 	if err != nil {
 		return nil, err
 	}
-	linked, err := proveLinked(proof, public, signer.UserSecretKey, rl, prover.VerifyKey, syncProofs, syncKey)
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, prover.VerifyKey, syncProofs, syncKey)
 	if err != nil {
 		return nil, err
 	}

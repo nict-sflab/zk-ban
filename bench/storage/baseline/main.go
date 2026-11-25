@@ -69,7 +69,6 @@ func main() {
 		params.M,
 		params.CNT,
 		params.Signer(),
-		rl,
 		params.GPK,
 		signCircuit.Prover(),
 		syncProofs,
@@ -80,7 +79,6 @@ func main() {
 	req, err := zkban.RequestUpdate(
 		params.NextPeriod,
 		params.Signer(),
-		rl,
 		params.GPK,
 		updateCircuit.Prover(),
 		syncProofs,

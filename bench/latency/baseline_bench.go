@@ -222,7 +222,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 	if client {
 		b.Run(family+"--auth-prove", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := zkban.Sign(params.M, params.CNT, signer, authRL, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
+				_, err := zkban.Sign(params.M, params.CNT, signer, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
 				test.PanicIfErr(err)
 			}
 		})
@@ -240,7 +240,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 		})
 
 		if measureVerify {
-			signature, err := zkban.Sign(params.M, params.CNT, signer, authRL, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
+			signature, err := zkban.Sign(params.M, params.CNT, signer, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
 			test.PanicIfErr(err)
 			prepared, err := vk.PrecomputeVerify(params.Period, authRL, params.GPK)
 			test.PanicIfErr(err)
@@ -256,7 +256,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 	if client {
 		b.Run(family+"--update-prove", func(b usefulbench.Benchmarker) {
 			for b.Loop() {
-				_, err := zkban.RequestUpdate(params.NextPeriod, signer, rl, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
+				_, err := zkban.RequestUpdate(params.NextPeriod, signer, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 				test.PanicIfErr(err)
 			}
 		})
@@ -274,7 +274,7 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 		})
 
 		if measureVerify {
-			request, err := zkban.RequestUpdate(params.NextPeriod, signer, rl, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
+			request, err := zkban.RequestUpdate(params.NextPeriod, signer, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 			prepared, err := vk.PrecomputeVerify(params.NextPeriod, params.Period, rl, params.GPK)
 			test.PanicIfErr(err)

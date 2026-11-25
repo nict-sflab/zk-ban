@@ -40,7 +40,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 			test.PanicIfErr(err)
 			syncProofs, err := zkban.SyncProves(params.USK, rl, syncParams)
 			test.PanicIfErr(err)
-			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), rl, params.GPK, signCircuit.Prover(), syncProofs, syncParams.VerifyKey)
+			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), params.GPK, signCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 
 			authVK, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, syncParams.VerifyKey)
@@ -49,7 +49,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 			authPrepared, err := authVK.PrecomputeVerify(params.Period, rl, params.GPK)
 			test.PanicIfErr(err)
 
-			request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), rl, params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
+			request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 			updateVK, err := precomputes.NewUpdateVerificationKeyBLS12381(updateCircuit.VerifyKey, syncParams.VerifyKey)
 			test.PanicIfErr(err)

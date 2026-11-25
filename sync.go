@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
@@ -13,12 +14,18 @@ import (
 	groth16bls "github.com/consensys/gnark/backend/groth16/bls12-381"
 )
 
+type SyncProof struct {
+	Proof   *groth16bls.Proof
+	Period  *primitives.BigInt
+	Version uint64
+}
+
 type PreparedSync struct {
 	keys  []*groth16bls.VerifyingKey
 	known [][]fr.Element
 }
 
-func SyncProve(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry, prover *snark.SyncParams) (*groth16bls.Proof, error) {
+func SyncProve(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry, prover *snark.SyncParams) (*SyncProof, error) {
 	wit, err := circuit.NewSyncWitness(usk, entry)
 	if err != nil {
 		return nil, err
@@ -27,11 +34,17 @@ func SyncProve(usk *zkbanw.UserSecretKey, entry zkbanw.RevocationEntry, prover *
 	if err != nil {
 		return nil, err
 	}
-	return proof.(*groth16bls.Proof), nil
+	result := &SyncProof{
+		Proof:   proof.(*groth16bls.Proof),
+		Period:  new(primitives.BigInt),
+		Version: entry.Version,
+	}
+	result.Period.Set(&entry.Period.Int)
+	return result, nil
 }
 
-func SyncProves(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.SyncParams) ([]*groth16bls.Proof, error) {
-	proofs := make([]*groth16bls.Proof, len(rl.Entries))
+func SyncProves(usk *zkbanw.UserSecretKey, rl zkbanw.RevocationList, prover *snark.SyncParams) ([]*SyncProof, error) {
+	proofs := make([]*SyncProof, len(rl.Entries))
 	parallelism := min(8, max(1, runtime.GOMAXPROCS(0)/2))
 	proofErrors := make([]error, len(rl.Entries))
 	var wg sync.WaitGroup

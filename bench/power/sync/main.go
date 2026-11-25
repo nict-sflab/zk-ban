@@ -66,7 +66,7 @@ func main() {
 		test.PanicIfErr(err)
 		public, err := wit.Public()
 		test.PanicIfErr(err)
-		test.PanicIfErr(groth16.Verify(proof, prover.VerifyKey.Groth16, public))
+		test.PanicIfErr(groth16.Verify(proof.Proof, prover.VerifyKey.Groth16, public))
 	}
 	fmt.Printf("verified_proofs=%d phase=done\n", len(proofs))
 }
