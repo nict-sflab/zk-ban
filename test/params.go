@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/core"
@@ -177,9 +178,9 @@ func EmptyRevokedNyms(nymCount int) [][]*primitives.BigInt {
 		}
 		nyms[i] = make([]*primitives.BigInt, count)
 		for j := range nyms[i] {
-			nym := int64(j + 1)
-			nyms[i][j] = primitives.NewBigInt(nym)
+			nyms[i][j] = primitives.RandBigInt()
 		}
+		slices.SortFunc(nyms[i], func(a, b *primitives.BigInt) int { return a.Cmp(&b.Int) })
 	}
 	return nyms
 }
