@@ -65,6 +65,9 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 	var rl witness.RevocationList
 	var lastRL string
 	for _, setting := range settings {
+		if setting.Service == "tiktok" && setting.K != 5 {
+			continue
+		}
 		if seenSync[setting] {
 			continue
 		}
