@@ -22,6 +22,7 @@ func main() {
 	periods := flag.Int("periods", 0, "measured periods; 0 uses all T periods")
 	flag.Parse()
 
+	bench.KList = []int{5}
 	settings, err := bench.Settings()
 	test.PanicIfErr(err)
 	var selected bench.Setting

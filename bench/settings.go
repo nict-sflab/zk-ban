@@ -19,8 +19,7 @@ type Setting struct {
 	E                 float64
 }
 
-// var KList = []int{5, 10, 15, 20}
-var KList = []int{5}
+var KList = []int{5, 10, 15, 20}
 
 func Settings() ([]Setting, error) {
 	records, err := csv.NewReader(strings.NewReader(settingsCSV)).ReadAll()
