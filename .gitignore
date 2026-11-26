@@ -32,3 +32,4 @@ tmp/
 *.bin.gpk
 /bench/power/results/
 /bench/power/sync-power
+/bench/power/auth-power

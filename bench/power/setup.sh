@@ -3,6 +3,8 @@ set -eu
 cd -- "$(dirname -- "$0")/.."
 export GOTOOLCHAIN=local GOWORK=off
 go version
-go build -mod=readonly -buildvcs=false -trimpath -o power/sync-power ./power/sync
-go version -m power/sync-power
-sha256sum power/sync-power
+for operation in sync auth; do
+    go build -mod=readonly -buildvcs=false -trimpath -o "power/$operation-power" "./power/$operation"
+    go version -m "power/$operation-power"
+    sha256sum "power/$operation-power"
+done

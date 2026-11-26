@@ -2,11 +2,13 @@
 import csv
 import os
 import re
+import shlex
 import shutil
 import sys
 import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from statistics import fmean
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parent
@@ -14,16 +16,18 @@ repo = root.parent.parent
 sys.path.insert(0, str(repo.parent / 'joulock-holmes'))
 from joulock_holmes import measure
 
-ds = (1, 90)
+repetitions = 5
 periods = 0
 
 
-def workload(output):
+def workload(output, operation):
     log = (output / 'benchmark.log').read_text()
-    fields = dict(field.split('=') for field in re.search(r'zk-BAN sync: (.*)', log)[1].split())
-    if f'verified_proofs={fields["measured_periods"]} phase=done' not in log:
+    fields = dict(field.split('=') for field in re.search(rf'zk-BAN {operation}: (.*)', log)[1].split())
+    verified = f'verified_proofs={fields["measured_periods"]}' if operation == 'sync' else 'verified_signatures=1'
+    if f'{verified} phase=done' not in log:
         raise ValueError('Measured proofs were not verified')
-    return fields | dict(scope='full' if fields['measured_periods'] == fields['T'] else 'partial')
+    full_periods = int(fields['T']) * (2 if operation == 'auth' else 1)
+    return dict(operation=operation) | fields | dict(scope='full' if int(fields['measured_periods']) == full_periods else 'partial')
 
 
 stamp = datetime.now(timezone(timedelta(hours=9))).strftime('%Y%m%d-%H%M%S')
@@ -43,19 +47,36 @@ with TemporaryDirectory(prefix='source-', dir=root) as staging:
     source = Path(staging) / archive.name
     shutil.copyfile(archive, source)
     command = f'set -e\ntar -xzf {source.relative_to(root.parent).as_posix()} -C ../.. linkg16\nsh power/setup.sh'
-    setup = ![@error_ignore xonsh -DXONSH_SUBPROC_CMD_RAISE_ERROR=False @(str(runner)) @(command) 2>&1]
+    setup = ![@error_ignore xonsh -DXONSH_SUBPROC_CMD_RAISE_ERROR=False @(str(runner)) --yes @(command) 2>&1]
 (output / 'setup.log').write_text(setup.out)
 if setup.returncode:
     raise RuntimeError(f'sync-run setup failed with exit code {setup.returncode}')
 rows = []
-for d in ds:
-    case = output / f'D{d}-K5'
-    print(f'Measuring D={d} K=5 periods={periods or "all"}', flush=True)
-    command = f'./power/sync-power -d {d} -periods {periods}'
-    row = measure(case, command, serial='53171FDAP0005T', model='Pixel 9 Pro')
-    rows.append(workload(case) | row)
-    print(rows[-1], flush=True)
-with (output / 'summary.csv').open('w') as stream:
-    writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-    writer.writeheader()
-    writer.writerows(rows)
+averages = []
+with (repo / 'bench/settings.csv').open() as stream:
+    settings = list(csv.DictReader(stream))
+for setting in settings:
+    service, d, e = (setting[key].strip() for key in ('service', 'D', 'E'))
+    for operation in ('sync', 'auth'):
+        samples = []
+        for run in range(1, repetitions + 1):
+            case = output / f'{service}-D{d}-E{e}-K5-{operation}-run{run}'
+            print(f'Measuring {operation} service={service} D={d} E={e} K=5 run={run}/{repetitions} periods={periods or "all"}', flush=True)
+            command = shlex.join([f'./power/{operation}-power', '-service', service, '-d', d, '-e', e, '-periods', str(periods)])
+            row = measure(case, command, serial='53171FDAP0005T', model='Pixel 9 Pro')
+            fields = workload(case, operation)
+            samples.append(row)
+            rows.append(fields | row | dict(run=run))
+            print(rows[-1], flush=True)
+        averages.append(fields | dict(runs=len(samples)) | {
+            metric: fmean(float(sample[metric]) for sample in samples)
+            for metric in ('duration_s', 'energy_mj', 'avg_power_mw')
+        })
+for name, results in (('summary.csv', rows), ('averages.csv', averages)):
+    with (output / name).open('w') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(dict.fromkeys(key for row in results for key in row)))
+        writer.writeheader()
+        writer.writerows(results)
+print('Averages:', flush=True)
+for average in averages:
+    print(average, flush=True)

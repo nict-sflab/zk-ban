@@ -17,8 +17,9 @@ import (
 )
 
 func main() {
-	d := flag.Int("d", 1, "Twitch revocation duration")
-	e := flag.Float64("e", 16.2, "Twitch E value")
+	service := flag.String("service", "twitch", "service name")
+	d := flag.Int("d", 1, "revocation duration")
+	e := flag.Float64("e", 6.51, "E value")
 	periods := flag.Int("periods", 0, "measured periods; 0 uses all T periods")
 	flag.Parse()
 
@@ -27,7 +28,7 @@ func main() {
 	test.PanicIfErr(err)
 	var selected bench.Setting
 	for _, setting := range settings {
-		if setting.Service == "twitch" && setting.E == *e && setting.D == *d && setting.K == 5 {
+		if setting.Service == *service && setting.E == *e && setting.D == *d && setting.K == 5 {
 			selected = setting
 			break
 		}
@@ -43,8 +44,8 @@ func main() {
 		rl.Entries = rl.Entries[:*periods]
 	}
 	measuredNyms := len(rl.Entries)*(selected.NymCount/selected.T) + min(len(rl.Entries), selected.NymCount%selected.T)
-	fmt.Printf("zk-BAN sync: service=twitch D=%d E=%g T=%d K=%d deltaL=%d measured_periods=%d measured_nyms=%d workers=%d gomaxprocs=%d iterations=1 warmups=1\n",
-		selected.D, selected.E, selected.T, selected.K, selected.NymCount, len(rl.Entries), measuredNyms,
+	fmt.Printf("zk-BAN sync: service=%s D=%d E=%g T=%d K=%d deltaL=%d measured_periods=%d measured_nyms=%d workers=%d gomaxprocs=%d iterations=1 warmups=1\n",
+		selected.Service, selected.D, selected.E, selected.T, selected.K, selected.NymCount, len(rl.Entries), measuredNyms,
 		min(len(rl.Entries), min(8, max(1, runtime.GOMAXPROCS(0)/2))), runtime.GOMAXPROCS(0))
 	base, err := snark.InitSNARK(circuit.NewSyncCircuit(params.GPK))
 	test.PanicIfErr(err)

@@ -25,7 +25,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 	_, signCircuit, updateCircuit, syncCircuit := test.PrepareCircuit(test.EmptyRevocationList(), params.GPK)
 
 	for _, setting := range settings {
-		if setting.Service != "twitch" || (setting.D != 30 && setting.D != 120) || setting.E != 16.2 || setting.K != core.MaxSession {
+		if setting.Service != "twitch" || (setting.D != 30 && setting.D != 90) || setting.E != 6.51 || setting.K != core.MaxSession {
 			continue
 		}
 		name := fmt.Sprintf("%s-D%d-E%g-T%d-K%d-deltaL%d", setting.Service, setting.D, setting.E, setting.T, setting.K, setting.NymCount)
