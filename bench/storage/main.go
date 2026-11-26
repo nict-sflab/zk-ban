@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"bytes"
 	"io"
 
 	"github.com/akakou/zk-ban/snark"
@@ -26,19 +25,17 @@ func StoreBufSize(name, parent, root string, buf []byte, result Result) {
 }
 
 func StoreWritableSize(name, parent, root string, writer io.WriterTo, result Result) {
-	var buf bytes.Buffer
-	_, err := writer.WriteTo(&buf)
+	size, err := writer.WriteTo(io.Discard)
 	test.PanicIfErr(err)
 
-	StoreBufSize(name, parent, root, buf.Bytes(), result)
+	StoreSize(name, parent, root, int(size), result)
 }
 
 func StoreRawWritableSize(name, parent, root string, writer gnarkio.WriterRawTo, result Result) {
-	var buf bytes.Buffer
-	_, err := writer.WriteRawTo(&buf)
+	size, err := writer.WriteRawTo(io.Discard)
 	test.PanicIfErr(err)
 
-	StoreBufSize(name, parent, root, buf.Bytes(), result)
+	StoreSize(name, parent, root, int(size), result)
 }
 
 func StoreCircuitObjectSize(parent, root string, p *snark.SnarkParams, result Result) {

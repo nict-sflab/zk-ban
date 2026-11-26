@@ -54,9 +54,9 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 	if Name != "" {
 		suffix = "-" + Name
 	}
-	var signCircuit, updateCircuit *snark.SnarkParams
+	var updateCircuit *snark.SnarkParams
 	if !OnlySync {
-		signCircuit, updateCircuit = benchmarkFixed(&params, b, "baseline"+suffix, client, server)
+		updateCircuit = benchmarkFixed(&params, b, "baseline"+suffix, client, server)
 	}
 	circuitsByK := make(map[int]*baselineCircuits)
 	seenBaseline := make(map[string]bool)
@@ -80,8 +80,13 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 		newCircuit := circuits == nil
 		if newCircuit {
 			circuits = &baselineCircuits{
-				sign: signCircuit, update: updateCircuit,
-				name: fmt.Sprintf("baseline-K%d%s", setting.K, suffix),
+				update: updateCircuit,
+				name:   fmt.Sprintf("baseline-K%d%s", setting.K, suffix),
+			}
+			if !OnlySync {
+				circuits.sign, err = snark.InitSNARK(&precomputes.AuthCircuit{})
+				test.PanicIfErr(err)
+				dump.DumpUnsafeKeys(circuits.name, "sign", circuits.sign)
 			}
 			circuits.sync, err = snark.InitSNARK(circuit.NewSyncCircuit(params.GPK))
 			test.PanicIfErr(err)
@@ -108,20 +113,17 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 			continue
 		}
 		verifyFamily := fmt.Sprintf("baseline-%s-D%d-E%g-T%d%s", setting.Service, setting.D, setting.E, setting.T, suffix)
-		benchmarkBaseline(&params, b, baselineFamily, verifyFamily, !seenVerify[verifyFamily], rl, setting.NymCount, circuits, syncParams, client, server)
+		benchmarkBaseline(&params, b, baselineFamily, verifyFamily, !seenVerify[verifyFamily], newCircuit, rl, setting.NymCount, circuits, syncParams, client, server)
 		seenBaseline[baselineFamily] = true
 		seenVerify[verifyFamily] = true
 	}
 }
 
-func benchmarkFixed(params *test.TestParams, b usefulbench.Benchmarker, family string, client, server bool) (*snark.SnarkParams, *snark.SnarkParams) {
+func benchmarkFixed(params *test.TestParams, b usefulbench.Benchmarker, family string, client, server bool) *snark.SnarkParams {
 	joinCircuit, err := snark.InitSNARK(&circuit.JoinRequestCircuit{})
-	test.PanicIfErr(err)
-	signCircuit, err := snark.InitSNARK(&precomputes.AuthCircuit{})
 	test.PanicIfErr(err)
 	updateCircuit, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
 	test.PanicIfErr(err)
-	dump.DumpUnsafeKeys(family, "sign", signCircuit)
 	dump.DumpUnsafeKeys(family, "update", updateCircuit)
 
 	if NoParallel {
@@ -157,29 +159,23 @@ func benchmarkFixed(params *test.TestParams, b usefulbench.Benchmarker, family s
 		})
 	}
 
-	for _, protocol := range []string{"sign", "update"} {
-		operation := protocol
-		if protocol == "sign" {
-			operation = "auth"
-		}
-		if client {
-			b.Run(family+"--"+operation+"-load-prove", func(b usefulbench.Benchmarker) {
-				for b.Loop() {
-					_, err := load.LoadUserKey(family, protocol)
-					test.PanicIfErr(err)
-				}
-			})
-		}
-		if server && !SkipVerify {
-			b.Run(family+"--"+operation+"-load-verify", func(b usefulbench.Benchmarker) {
-				for b.Loop() {
-					_, err := load.LoadGroupManagerKey(family, protocol)
-					test.PanicIfErr(err)
-				}
-			})
-		}
+	if client {
+		b.Run(family+"--update-load-prove", func(b usefulbench.Benchmarker) {
+			for b.Loop() {
+				_, err := load.LoadUserKey(family, "update")
+				test.PanicIfErr(err)
+			}
+		})
 	}
-	return signCircuit, updateCircuit
+	if server && !SkipVerify {
+		b.Run(family+"--update-load-verify", func(b usefulbench.Benchmarker) {
+			for b.Loop() {
+				_, err := load.LoadGroupManagerKey(family, "update")
+				test.PanicIfErr(err)
+			}
+		})
+	}
+	return updateCircuit
 }
 
 func benchmarkRL(params *test.TestParams, b usefulbench.Benchmarker, family string, nymCount int, server bool) witness.RevocationList {
@@ -203,13 +199,31 @@ func benchmarkRL(params *test.TestParams, b usefulbench.Benchmarker, family stri
 	return rl
 }
 
-func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, family, verifyFamily string, measureVerify bool, rl witness.RevocationList, nymCount int, circuits *baselineCircuits, syncParams *snark.SyncParams, client, server bool) {
+func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, family, verifyFamily string, measureVerify, measureLoad bool, rl witness.RevocationList, nymCount int, circuits *baselineCircuits, syncParams *snark.SyncParams, client, server bool) {
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
 		defer runtime.GOMAXPROCS(previous)
 	}
 
 	signCircuit, updateCircuit := circuits.sign, circuits.update
+	if measureLoad {
+		if client {
+			b.Run(circuits.name+"--auth-load-prove", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					_, err := load.LoadUserKey(circuits.name, "sign")
+					test.PanicIfErr(err)
+				}
+			})
+		}
+		if server && !SkipVerify {
+			b.Run(circuits.name+"--auth-load-verify", func(b usefulbench.Benchmarker) {
+				for b.Loop() {
+					_, err := load.LoadGroupManagerKey(circuits.name, "sign")
+					test.PanicIfErr(err)
+				}
+			})
+		}
+	}
 	authRL := test.EmptyRevocationList()
 	for i := range authRL.Entries {
 		authRL.Entries[i].Period.SetInt64(rl.Entries[len(rl.Entries)-1].Period.Int64() + int64(i) + 1)
@@ -245,17 +259,15 @@ func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, famil
 			}
 		})
 
-		if measureVerify {
-			signature, err := zkban.Sign(params.M, params.CNT, signer, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
-			test.PanicIfErr(err)
-			prepared, err := vk.PrecomputeVerify(params.Period, authRL, params.GPK)
-			test.PanicIfErr(err)
-			b.Run(verifyFamily+"--auth-verify", func(b usefulbench.Benchmarker) {
-				for b.Loop() {
-					test.PanicIfErr(vk.VerifyPrepared(*prepared, params.M, signature))
-				}
-			})
-		}
+		signature, err := zkban.Sign(params.M, params.CNT, signer, params.GPK, signCircuit.Prover(), authSyncProofs, authSyncParams.VerifyKey)
+		test.PanicIfErr(err)
+		prepared, err := vk.PrecomputeVerify(params.Period, authRL, params.GPK)
+		test.PanicIfErr(err)
+		b.Run(family+"--auth-verify", func(b usefulbench.Benchmarker) {
+			for b.Loop() {
+				test.PanicIfErr(vk.VerifyPrepared(*prepared, params.M, signature))
+			}
+		})
 	}
 
 	// Update

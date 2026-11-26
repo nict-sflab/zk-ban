@@ -20,11 +20,11 @@ func main() {
 	}()
 	core.MaxPeriod = bench.BasePeriod
 
-	for sessions := 5; sessions <= 50; sessions += 5 {
+	for _, sessions := range bench.KList {
 		runtime.GC()
 		core.MaxSession = sessions
-		name := fmt.Sprintf("%d-%d", core.MaxPeriod, sessions)
-		storage.BenchSync("sync", name, name, result)
+		name := fmt.Sprintf("K%d", sessions)
+		storage.BenchSync("sync", name, result)
 	}
 
 	encoded, err := json.Marshal(result)
