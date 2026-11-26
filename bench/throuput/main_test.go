@@ -3,6 +3,7 @@ package throuput
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"testing"
 
 	zkban "github.com/akakou/zk-ban"
@@ -36,17 +37,26 @@ func BenchmarkServerThroughput(b *testing.B) {
 			rl, err := params.GSK.GenerateRL(rl, nyms, 1)
 			test.PanicIfErr(err)
 
+			authRL := test.EmptyRevocationList()
+			for i := range authRL.Entries {
+				authRL.Entries[i].Period.SetInt64(rl.Entries[len(rl.Entries)-1].Period.Int64() + int64(i) + 1)
+			}
+			authRL, err = params.GSK.GenerateRL(authRL, test.EmptyRevokedNyms(setting.NymCount), 1)
+			test.PanicIfErr(err)
+			authRL.Entries = slices.Concat(rl.Entries, authRL.Entries)
+
 			syncParams, err := snark.NewSyncParams(syncCircuit.SnarkParams)
 			test.PanicIfErr(err)
-			syncProofs, err := zkban.SyncProves(params.USK, rl, syncParams)
+			authSyncProofs, err := zkban.SyncProves(params.USK, authRL, syncParams)
 			test.PanicIfErr(err)
-			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), params.GPK, signCircuit.Prover(), syncProofs, syncParams.VerifyKey)
+			syncProofs := authSyncProofs[:len(rl.Entries)]
+			signature, err := zkban.Sign(params.M, params.CNT, params.Signer(), params.GPK, signCircuit.Prover(), authSyncProofs, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 
 			authVK, err := precomputes.NewAuthVerificationKeyBLS12381(signCircuit.VerifyKey, syncParams.VerifyKey)
 			test.PanicIfErr(err)
 
-			authPrepared, err := authVK.PrecomputeVerify(params.Period, rl, params.GPK)
+			authPrepared, err := authVK.PrecomputeVerify(params.Period, authRL, params.GPK)
 			test.PanicIfErr(err)
 
 			request, err := zkban.RequestUpdate(params.NextPeriod, params.Signer(), params.GPK, updateCircuit.Prover(), syncProofs, syncParams.VerifyKey)
@@ -65,6 +75,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 					}
 				})
 				b.StopTimer()
+				b.ReportMetric(float64(len(rl.Entries)), "periods")
 				b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "req/s")
 			})
 
@@ -75,6 +86,7 @@ func BenchmarkServerThroughput(b *testing.B) {
 					}
 				})
 				b.StopTimer()
+				b.ReportMetric(float64(len(authRL.Entries)), "periods")
 				b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "req/s")
 			})
 		})
