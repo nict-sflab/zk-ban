@@ -23,7 +23,11 @@ periods = 0
 def workload(output, operation):
     log = (output / 'benchmark.log').read_text()
     fields = dict(field.split('=') for field in re.search(rf'zk-BAN {operation}: (.*)', log)[1].split())
-    verified = f'verified_proofs={fields["measured_periods"]}' if operation == 'sync' else 'verified_signatures=1'
+    verified = {
+        'sync': f'verified_proofs={fields["measured_periods"]}',
+        'auth': 'verified_signatures=1',
+        'update': 'verified_requests=1',
+    }[operation]
     if f'{verified} phase=done' not in log:
         raise ValueError('Measured proofs were not verified')
     full_periods = int(fields['T']) * (2 if operation == 'auth' else 1)
@@ -57,7 +61,7 @@ with (repo / 'bench/settings.csv').open() as stream:
     settings = list(csv.DictReader(stream))
 for setting in settings:
     service, d, e = (setting[key].strip() for key in ('service', 'D', 'E'))
-    for operation in ('sync', 'auth'):
+    for operation in ('sync', 'auth', 'update'):
         samples = []
         for run in range(1, repetitions + 1):
             case = output / f'{service}-D{d}-E{e}-K5-{operation}-run{run}'
