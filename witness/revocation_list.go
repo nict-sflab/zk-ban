@@ -66,7 +66,7 @@ var MimcInitBigInt = func() *primitives.BigInt {
 func EmptyRevocationList() RevocationList {
 	rl := RevocationList{Entries: make([]RevocationEntry, core.MaxPeriod)}
 	for i := range rl.Entries {
-		rl.Entries[i].Period = primitives.NewBigInt(20000101)
+		rl.Entries[i].Period = primitives.NewBigInt(20000101 + int64(i))
 	}
 
 	return rl

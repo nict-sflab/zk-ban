@@ -108,7 +108,7 @@ func benchmarkBaselineRun(b usefulbench.Benchmarker, client, server bool) {
 			continue
 		}
 		verifyFamily := fmt.Sprintf("baseline-%s-D%d-E%g-T%d%s", setting.Service, setting.D, setting.E, setting.T, suffix)
-		benchmarkBaseline(&params, b, baselineFamily, verifyFamily, !seenVerify[verifyFamily], rl, circuits, syncParams, client, server)
+		benchmarkBaseline(&params, b, baselineFamily, verifyFamily, !seenVerify[verifyFamily], rl, setting.NymCount, circuits, syncParams, client, server)
 		seenBaseline[baselineFamily] = true
 		seenVerify[verifyFamily] = true
 	}
@@ -203,14 +203,20 @@ func benchmarkRL(params *test.TestParams, b usefulbench.Benchmarker, family stri
 	return rl
 }
 
-func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, family, verifyFamily string, measureVerify bool, rl witness.RevocationList, circuits *baselineCircuits, syncParams *snark.SyncParams, client, server bool) {
+func benchmarkBaseline(params *test.TestParams, b usefulbench.Benchmarker, family, verifyFamily string, measureVerify bool, rl witness.RevocationList, nymCount int, circuits *baselineCircuits, syncParams *snark.SyncParams, client, server bool) {
 	if NoParallel {
 		previous := runtime.GOMAXPROCS(1)
 		defer runtime.GOMAXPROCS(previous)
 	}
 
 	signCircuit, updateCircuit := circuits.sign, circuits.update
-	authRL := witness.RevocationList{Entries: slices.Concat(rl.Entries, rl.Entries)}
+	authRL := test.EmptyRevocationList()
+	for i := range authRL.Entries {
+		authRL.Entries[i].Period.SetInt64(rl.Entries[len(rl.Entries)-1].Period.Int64() + int64(i) + 1)
+	}
+	authRL, err := params.GSK.GenerateRL(authRL, test.EmptyRevokedNyms(nymCount), 1)
+	test.PanicIfErr(err)
+	authRL.Entries = slices.Concat(rl.Entries, authRL.Entries)
 	authSyncParams, err := snark.NewSyncParams(circuits.sync)
 	test.PanicIfErr(err)
 	authSyncProofs, err := zkban.SyncProves(params.USK, authRL, authSyncParams)
