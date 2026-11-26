@@ -35,7 +35,7 @@ func main() {
 	test.PanicIfErr(err)
 
 	storage.StoreCircuitObjectSize("join", "baseline", joinCircuit, result)
-	storage.StoreCircuitObjectSize("update-only", "baseline", updateCircuit, result)
+	storage.StoreCircuitObjectSize("update", "baseline", updateCircuit, result)
 	storage.StoreBufSize("gsk", "baseline", "baseline", params.GSK.Bytes(), result)
 	storage.StoreBufSize("gpk", "baseline", "baseline", params.GPK.Bytes(), result)
 
@@ -71,12 +71,8 @@ func main() {
 			test.PanicIfErr(err)
 			signCircuits[setting.K], syncCircuits[setting.K] = signCircuit, syncCircuit
 
-			storage.StoreCircuitObjectSize("sign-only", circuitName, signCircuit, result)
+			storage.StoreCircuitObjectSize("sign", circuitName, signCircuit, result)
 			storage.StoreCircuitObjectSize("sync", circuitName, syncSnark, result)
-			for _, kind := range []string{"cs", "pk", "vk"} {
-				storage.StoreSize(kind, "sign", circuitName, result[circuitName]["sign-only"][kind]+result[circuitName]["sync"][kind], result)
-				storage.StoreSize(kind, "update", circuitName, result["baseline"]["update-only"][kind]+result[circuitName]["sync"][kind], result)
-			}
 		}
 
 		rlName := fmt.Sprintf("baseline-%s-D%d-E%g-T%d-deltaL%d", setting.Service, setting.D, setting.E, setting.T, setting.NymCount)
