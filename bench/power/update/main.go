@@ -21,6 +21,7 @@ func main() {
 	d := flag.Int("d", 1, "revocation duration")
 	e := flag.Float64("e", 6.51, "E value")
 	periods := flag.Int("periods", 0, "measured periods; 0 uses all T periods")
+	iterations := flag.Int("iterations", 5, "operations per measurement")
 	flag.Parse()
 
 	bench.KList = []int{5}
@@ -33,7 +34,7 @@ func main() {
 			break
 		}
 	}
-	if selected.T == 0 || *periods < 0 || *periods > selected.T {
+	if selected.T == 0 || *periods < 0 || *periods > selected.T || *iterations < 1 {
 		panic("invalid update setting or period count")
 	}
 	core.MaxPeriod, core.MaxSession = selected.T, selected.K
@@ -44,8 +45,8 @@ func main() {
 		rl.Entries = rl.Entries[:*periods]
 	}
 	measuredNyms := len(rl.Entries)*(selected.NymCount/selected.T) + min(len(rl.Entries), selected.NymCount%selected.T)
-	fmt.Printf("zk-BAN update: service=%s D=%d E=%g T=%d K=%d deltaL=%d measured_periods=%d measured_nyms=%d gomaxprocs=%d iterations=1 warmups=1\n",
-		selected.Service, selected.D, selected.E, selected.T, selected.K, selected.NymCount, len(rl.Entries), measuredNyms, runtime.GOMAXPROCS(0))
+	fmt.Printf("zk-BAN update: service=%s D=%d E=%g T=%d K=%d deltaL=%d measured_periods=%d measured_nyms=%d gomaxprocs=%d iterations=%d warmups=1\n",
+		selected.Service, selected.D, selected.E, selected.T, selected.K, selected.NymCount, len(rl.Entries), measuredNyms, runtime.GOMAXPROCS(0), *iterations)
 	syncCircuit, err := snark.InitSNARK(circuit.NewSyncCircuit(params.GPK))
 	test.PanicIfErr(err)
 	syncParams, err := snark.NewSyncParams(syncCircuit)
@@ -59,15 +60,20 @@ func main() {
 	fmt.Printf("constraints=%d phase=warmup\n", updateCircuit.ConstraintSystem.GetNbConstraints())
 	_, err = zkban.RequestUpdate(params.NextPeriod, signer, params.GPK, prover, syncProofs, syncParams.VerifyKey)
 	test.PanicIfErr(err)
+	requests := make([]*zkban.UpdateRequest, *iterations)
 	runtime.GC()
 
 	var start, end unix.Timespec
 	test.PanicIfErr(unix.ClockGettime(unix.CLOCK_BOOTTIME, &start))
-	request, err := zkban.RequestUpdate(params.NextPeriod, signer, params.GPK, prover, syncProofs, syncParams.VerifyKey)
+	for i := range requests {
+		requests[i], err = zkban.RequestUpdate(params.NextPeriod, signer, params.GPK, prover, syncProofs, syncParams.VerifyKey)
+		test.PanicIfErr(err)
+	}
 	test.PanicIfErr(unix.ClockGettime(unix.CLOCK_BOOTTIME, &end))
-	test.PanicIfErr(err)
-	fmt.Printf("pid=%d clock=CLOCK_BOOTTIME start_ns=%d end_ns=%d iterations=1\n", os.Getpid(), start.Nano(), end.Nano())
+	fmt.Printf("pid=%d clock=CLOCK_BOOTTIME start_ns=%d end_ns=%d iterations=%d\n", os.Getpid(), start.Nano(), end.Nano(), *iterations)
 
-	test.PanicIfErr(request.Verify(params.NextPeriod, params.Period, rl, params.GPK, updateCircuit.VerifyKey, syncParams.VerifyKey))
-	fmt.Println("verified_requests=1 phase=done")
+	for _, request := range requests {
+		test.PanicIfErr(request.Verify(params.NextPeriod, params.Period, rl, params.GPK, updateCircuit.VerifyKey, syncParams.VerifyKey))
+	}
+	fmt.Printf("verified_requests=%d phase=done\n", len(requests))
 }

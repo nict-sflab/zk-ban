@@ -8,7 +8,6 @@ import sys
 import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from statistics import fmean
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parent
@@ -16,17 +15,18 @@ repo = root.parent.parent
 sys.path.insert(0, str(repo.parent / 'joulock-holmes'))
 from joulock_holmes import measure
 
-repetitions = 5
+iterations = 5
 periods = 0
 
 
 def workload(output, operation):
     log = (output / 'benchmark.log').read_text()
     fields = dict(field.split('=') for field in re.search(rf'zk-BAN {operation}: (.*)', log)[1].split())
+    count = int(fields['iterations'])
     verified = {
-        'sync': f'verified_proofs={fields["measured_periods"]}',
-        'auth': 'verified_signatures=1',
-        'update': 'verified_requests=1',
+        'sync': f'verified_proofs={int(fields["measured_periods"]) * count}',
+        'auth': f'verified_signatures={count}',
+        'update': f'verified_requests={count}',
     }[operation]
     if f'{verified} phase=done' not in log:
         raise ValueError('Measured proofs were not verified')
@@ -61,19 +61,18 @@ with (repo / 'bench/settings.csv').open() as stream:
     settings = list(csv.DictReader(stream))
 for setting in settings:
     service, d, e = (setting[key].strip() for key in ('service', 'D', 'E'))
+    if int(d) not in (1, 30) or float(e) != 6.51:
+        continue
     for operation in ('sync', 'auth', 'update'):
-        samples = []
-        for run in range(1, repetitions + 1):
-            case = output / f'{service}-D{d}-E{e}-K5-{operation}-run{run}'
-            print(f'Measuring {operation} service={service} D={d} E={e} K=5 run={run}/{repetitions} periods={periods or "all"}', flush=True)
-            command = shlex.join([f'./power/{operation}-power', '-service', service, '-d', d, '-e', e, '-periods', str(periods)])
-            row = measure(case, command, serial='53171FDAP0005T', model='Pixel 9 Pro')
-            fields = workload(case, operation)
-            samples.append(row)
-            rows.append(fields | row | dict(run=run))
-            print(rows[-1], flush=True)
-        averages.append(fields | dict(runs=len(samples)) | {
-            metric: fmean(float(sample[metric]) for sample in samples)
+        case = output / f'{service}-D{d}-E{e}-K5-{operation}'
+        print(f'Measuring {operation} service={service} D={d} E={e} K=5 iterations={iterations} periods={periods or "all"}', flush=True)
+        command = shlex.join([f'./power/{operation}-power', '-service', service, '-d', d, '-e', e, '-periods', str(periods), '-iterations', str(iterations)])
+        row = measure(case, command, serial='53171FDAP0005T', model='Pixel 9 Pro')
+        fields = workload(case, operation)
+        rows.append(fields | row)
+        print(rows[-1], flush=True)
+        averages.append(fields | {
+            metric: float(row[metric]) / (int(fields['iterations']) if metric != 'avg_power_mw' else 1)
             for metric in ('duration_s', 'energy_mj', 'avg_power_mw')
         })
 for name, results in (('summary.csv', rows), ('averages.csv', averages)):
