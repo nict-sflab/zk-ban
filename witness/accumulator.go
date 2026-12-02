@@ -3,12 +3,14 @@ package witness
 import (
 	"errors"
 	"math/big"
+	"runtime"
 
 	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/poseidon2"
+	"github.com/consensys/gnark-crypto/parallel"
 )
 
 const AccumulatorDomain int64 = 0x5a4b42414e03
@@ -107,26 +109,38 @@ func (gsk *GroupSecretKey) GenerateRL(rl RevocationList, nyms [][]*primitives.Bi
 	}
 	result := RevocationList{Entries: make([]RevocationEntry, len(rl.Entries))}
 	publicKey := gsk.Public()
-	for i, entry := range rl.Entries {
-		reuse, err := entry.canReuse(nyms[i], publicKey)
+	entryErrors := make([]error, len(rl.Entries))
+	parallel.Execute(len(rl.Entries), func(start, end int) {
+		for i := start; i < end; i++ {
+			entry := rl.Entries[i]
+			reuse, err := entry.canReuse(nyms[i], publicKey)
+			if err != nil {
+				entryErrors[i] = err
+				return
+			}
+			if reuse {
+				result.Entries[i] = entry
+				continue
+			}
+			if version <= entry.Version {
+				entryErrors[i] = errors.New("changed revocation periods require a newer version")
+				return
+			}
+			accumulators, err := gsk.RandomAccumulator(entry.Period, nyms[i], version)
+			if err != nil {
+				entryErrors[i] = err
+				return
+			}
+			result.Entries[i] = RevocationEntry{
+				Version:      version,
+				Period:       entry.Period,
+				Accumulators: accumulators,
+			}
+		}
+	}, runtime.GOMAXPROCS(0))
+	for _, err := range entryErrors {
 		if err != nil {
 			return RevocationList{}, err
-		}
-		if reuse {
-			result.Entries[i] = entry
-			continue
-		}
-		if version <= entry.Version {
-			return RevocationList{}, errors.New("changed revocation periods require a newer version")
-		}
-		accumulators, err := gsk.RandomAccumulator(entry.Period, nyms[i], version)
-		if err != nil {
-			return RevocationList{}, err
-		}
-		result.Entries[i] = RevocationEntry{
-			Version:      version,
-			Period:       entry.Period,
-			Accumulators: accumulators,
 		}
 	}
 	return result, nil
