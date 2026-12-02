@@ -61,7 +61,7 @@ with (repo / 'bench/settings.csv').open() as stream:
     settings = list(csv.DictReader(stream))
 for setting in settings:
     service, d, e = (setting[key].strip() for key in ('service', 'D', 'E'))
-    if int(d) not in (1, 30) or float(e) != 6.51:
+    if int(d) not in (1, 90) or float(e) != 6.51:
         continue
     for operation in ('sync', 'auth', 'update'):
         case = output / f'{service}-D{d}-E{e}-K5-{operation}'
