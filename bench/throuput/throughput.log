@@ -2,9 +2,9 @@ goos: linux
 goarch: amd64
 pkg: github.com/akakou/zk-ban/bench/throuput
 cpu: Intel(R) Core(TM) i9-14900
-BenchmarkServerThroughput/twitch-D1-E6.51-T8-K5-deltaL6508/Update-32  	       5	   5955242 ns/op	         8.000 periods	       167.9 req/s
-BenchmarkServerThroughput/twitch-D1-E6.51-T8-K5-deltaL6508/Auth-32    	       5	   6990069 ns/op	        16.00 periods	       143.1 req/s
-BenchmarkServerThroughput/twitch-D90-E6.51-T30-K5-deltaL15346/Update-32         	       5	  14488043 ns/op	        30.00 periods	        69.02 req/s
-BenchmarkServerThroughput/twitch-D90-E6.51-T30-K5-deltaL15346/Auth-32           	       5	  30269693 ns/op	        60.00 periods	        33.04 req/s
+BenchmarkServerThroughput/twitch-D1-E6.51-T8-K5-deltaL6508/Update-32  	       5	   6024287 ns/op	         8.000 periods	       166.0 req/s
+BenchmarkServerThroughput/twitch-D1-E6.51-T8-K5-deltaL6508/Auth-32    	       5	  10374668 ns/op	        16.00 periods	        96.39 req/s
+BenchmarkServerThroughput/twitch-D90-E6.51-T30-K5-deltaL15346/Update-32         	       5	  15270489 ns/op	        30.00 periods	        65.49 req/s
+BenchmarkServerThroughput/twitch-D90-E6.51-T30-K5-deltaL15346/Auth-32           	       5	  25754899 ns/op	        60.00 periods	        38.83 req/s
 PASS
-ok  	github.com/akakou/zk-ban/bench/throuput	128.899s
+ok  	github.com/akakou/zk-ban/bench/throuput	128.919s
