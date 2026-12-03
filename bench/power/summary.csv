@@ -1,0 +1,7 @@
+operation,service,D,E,T,K,deltaL,measured_periods,measured_nyms,workers,gomaxprocs,iterations,warmups,scope,duration_s,energy_mj,avg_power_mw,complete_window,data_loss_events,error_events,clock_offset_change_ns,ftrace_setup_notices
+sync,twitch,1,6.51,8,5,6508,8,6508,4,8,5,1,full,14.154543,82235.588348,5809.836943,1,0,0,0,1
+auth,twitch,1,6.51,8,5,6508,16,13016,,8,5,1,full,1.471328,2229.038261,1514.983833,1,0,0,0,1
+update,twitch,1,6.51,8,5,6508,8,6508,,8,5,1,full,1.133426,2349.637804,2073.040426,1,0,0,0,1
+sync,twitch,90,6.51,30,5,15346,30,15346,4,8,5,1,full,74.982223,155384.648305,2072.286496,1,0,0,0,1
+auth,twitch,90,6.51,30,5,15346,60,30692,,8,5,1,full,2.108093,3100.654315,1470.833445,1,0,0,0,1
+update,twitch,90,6.51,30,5,15346,30,15346,,8,5,1,full,1.666993,2571.347923,1542.507030,1,0,0,0,1

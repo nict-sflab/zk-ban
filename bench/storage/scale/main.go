@@ -5,90 +5,30 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"strconv"
 
 	"github.com/akakou/zk-ban/bench"
 	"github.com/akakou/zk-ban/bench/storage"
-	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/test"
-	"github.com/akakou/zk-ban/witness"
 )
 
-var baseNymNum = 30000
-var baseMaxSess = 5
-var basePeriodNum = 30
-
-var alpha = 1
-var beta = 3
-var gamma = 2
-var max = 10
-
 func main() {
-	result := make(storage.Result, 0)
-	result["env"] = make(map[string]map[string]int)
-	result["env"]["default"] = make(map[string]int)
-	result["env"]["default"]["basePeriodNum"] = int(basePeriodNum)
-	result["env"]["default"]["baseNymNum"] = int(baseNymNum)
-	result["env"]["default"]["alpha"] = int(alpha)
-	result["env"]["default"]["beta"] = int(beta)
+	result := make(storage.Result)
+	basePeriods, baseSessions := core.MaxPeriod, core.MaxSession
+	defer func() {
+		core.MaxPeriod, core.MaxSession = basePeriods, baseSessions
+	}()
+	core.MaxPeriod = bench.BasePeriod
 
-	// increase nym
-	BenchOneNymScalability(result, bench.NYM_INCREASE_UNIFORM, witness.MakeUniformRLSizeFromTotal)
-	BenchOneNymScalability(result, bench.NYM_INCREASE_PROPORTIONAL, witness.MakeProportionalRLSizeFromTotal)
-	BenchOneNymScalability(result, bench.NYM_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationListSize)
+	for _, sessions := range bench.KList {
+		runtime.GC()
+		core.MaxSession = sessions
+		name := fmt.Sprintf("K%d", sessions)
+		storage.BenchSync("sync", name, result)
+	}
 
-	BenchOnePeriodScalability(result, bench.PERIOD_INCREASE_UNIFORM, witness.MakeUniformRLSizeFromTotal)
-	BenchOnePeriodScalability(result, bench.PERIOD_INCREASE_PROPORTIONAL, witness.MakeProportionalRLSizeFromTotal)
-	BenchOnePeriodScalability(result, bench.PERIOD_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationListSize)
-
-	BenchOneMaxSessScalability(result, bench.SESS_INCREASE_UNIFORM, witness.MakeUniformRLSizeFromTotal)
-	BenchOneMaxSessScalability(result, bench.SESS_INCREASE_PROPORTIONAL, witness.MakeProportionalRLSizeFromTotal)
-	BenchOneMaxSessScalability(result, bench.SESS_INCREASE_GAUSSIAN, test.EmptyGaussianRevocationListSize)
-
-	j, err := json.Marshal(result)
+	encoded, err := json.Marshal(result)
 	test.PanicIfErr(err)
-	fmt.Printf("%s", j)
-
-	os.WriteFile("update-storage.json", j, 0644)
-}
-
-func BenchOneNymScalability(result storage.Result, name string, MakeRLSize func(int, int) witness.RevocationListSize) {
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-
-		nymNum := baseNymNum * i * alpha
-		rlSize := witness.MakeUniformRLSizeFromTotal(basePeriodNum, nymNum)
-		benchUpdate(nymNum, name, rlSize, result)
-	}
-}
-
-func BenchOnePeriodScalability(result storage.Result, name string, MakeRLSize func(int, int) witness.RevocationListSize) {
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-
-		periodNum := basePeriodNum * i * beta
-		rlSize := MakeRLSize(periodNum, baseNymNum)
-		benchUpdate(periodNum, name, rlSize, result)
-	}
-}
-
-func BenchOneMaxSessScalability(result storage.Result, name string, MakeRLSize func(int, int) witness.RevocationListSize) {
-	for i := 1; i <= max; i++ {
-		runtime.GC()
-
-		maxSess := baseMaxSess * i * gamma
-		circuit.MaxSession = maxSess
-
-		rlSize := MakeRLSize(basePeriodNum, baseNymNum)
-		benchUpdate(maxSess, name, rlSize, result)
-
-		circuit.MaxSession = baseMaxSess
-	}
-}
-
-func benchUpdate(v int, root string, rlSize witness.RevocationListSize, result storage.Result) {
-	parent := fmt.Sprintf("%v--%d", root, v)
-	vs := strconv.Itoa(v)
-	test.PrepareUpdateKeyCached(rlSize, parent)
-	storage.BenchUpdate(rlSize, root, vs, parent, result)
+	fmt.Printf("%s", encoded)
+	test.PanicIfErr(os.WriteFile("update-storage.json", encoded, 0o644))
 }

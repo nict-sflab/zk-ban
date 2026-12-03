@@ -11,17 +11,17 @@ import (
 type UsefulBenchmaker struct {
 	Count    int
 	Max      int
-	Result   map[string]map[string]int64
+	Result   map[string]map[string]any
 	StopTime int64
 }
 
 func New(max int) *UsefulBenchmaker {
 	benchmarker := &UsefulBenchmaker{
 		Max:    max,
-		Result: make(map[string]map[string]int64),
+		Result: make(map[string]map[string]any),
 	}
 
-	benchmarker.Result["env"] = make(map[string]int64)
+	benchmarker.Result["env"] = make(map[string]any)
 
 	return benchmarker
 
@@ -66,7 +66,7 @@ func (b *UsefulBenchmaker) Run(tag string, target func(b Benchmarker)) bool {
 	// process result
 	_, hasFamily := b.Result[familyTag]
 	if !hasFamily {
-		b.Result[familyTag] = make(map[string]int64)
+		b.Result[familyTag] = make(map[string]any)
 	}
 	b.Result[familyTag][nameTag] = int64(latency)
 
