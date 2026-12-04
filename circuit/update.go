@@ -1,7 +1,6 @@
 package circuit
 
 import (
-	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/backend/witness"
@@ -10,12 +9,11 @@ import (
 )
 
 type UpdateCircuit struct {
-	UserSecretKey  frontend.Variable `gnark:",secret"`
+	UserSecretKey  frontend.Variable `gnark:",public"`
 	Credential     eddsa.Signature   `gnark:",secret"`
 	CurrentInfo    PublicKeyAuthInfo
 	NextInfo       PublicKeyAuthInfo
 	GroupPublicKey eddsa.PublicKey `gnark:",public"`
-	RevocationList RevocationList
 }
 
 func (circuit *UpdateCircuit) Define(api frontend.API) error {
@@ -34,11 +32,6 @@ func (circuit *UpdateCircuit) Define(api frontend.API) error {
 		return err
 	}
 
-	err = circuit.RevocationList.CheckRevocation(circuit.UserSecretKey, api)
-	if err != nil {
-		return err
-	}
-	
 	return nil
 }
 
@@ -47,7 +40,6 @@ func NewUpdateCircuitWitness(
 	nextPublicKey *zkbanw.UserPublicKey,
 	ticket *zkbanw.OneTimeTicket,
 	signer *zkbanw.Signer,
-	revocationList zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
 	assign := &UpdateCircuit{
@@ -65,22 +57,6 @@ func NewUpdateCircuitWitness(
 	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
 	assign.Credential.Assign(snark.TwistededwardsCurve, signer.Credential.Signature)
 
-	rl := RevocationList{}
-
-	for _, rps := range revocationList {
-		nyms := []frontend.Variable{}
-		for _, nym := range rps.Nyms {
-			nyms = append(nyms, nym.Int)
-		}
-
-		rl = append(rl, RevokedNymsPerPeriod{
-			Nyms:   nyms,
-			Period: rps.Period.Int,
-		})
-	}
-
-	assign.RevocationList = rl
-
 	return frontend.NewWitness(assign, snark.EcCurve.ScalarField())
 }
 
@@ -89,22 +65,13 @@ func NewPublicUpdateCircuitWitness(
 	nextPublicKey *zkbanw.UserPublicKey,
 	updateTicket *zkbanw.OneTimeTicket,
 	lastPeriod int64,
-	revocationList zkbanw.RevocationList,
 	gpk *zkbanw.GroupPublicKey,
 ) (witness.Witness, error) {
-	wit, err := NewUpdateCircuitWitness(nextPeriod, nextPublicKey, updateTicket, &zkbanw.Signer{
-		UserSecretKey: &zkbanw.UserSecretKey{
-			primitives.NewBigInt(0),
-		},
-		Credential: &zkbanw.Credential{
-			Signature: make([]byte, 32),
-		},
-		Period: lastPeriod,
-	}, revocationList, gpk)
-
-	if err != nil {
-		return nil, err
+	assign := &UpdateCircuit{
+		UserSecretKey: 0,
+		CurrentInfo:   PublicKeyAuthInfo{UserPublicKey: updateTicket.Number.Int, Period: lastPeriod},
+		NextInfo:      PublicKeyAuthInfo{UserPublicKey: nextPublicKey.Number.Int, Period: nextPeriod},
 	}
-
-	return wit.Public()
+	assign.GroupPublicKey.Assign(snark.TwistededwardsCurve, gpk.Bytes())
+	return frontend.NewWitness(assign, snark.EcCurve.ScalarField(), frontend.PublicOnly())
 }

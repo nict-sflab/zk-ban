@@ -2,47 +2,59 @@ package witness
 
 import (
 	"log"
-	"math"
+	"maps"
 	"math/big"
+	"slices"
 
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/primitives"
 	"github.com/akakou/zk-ban/snark"
+	"github.com/consensys/gnark-crypto/signature"
 )
 
-type RevocationList []RevokedNymsPerPeriod
-type RevokedNymsPerPeriod struct {
-	Period *primitives.BigInt
-	Nyms   []*primitives.BigInt
+type RevocationList struct {
+	Entries []RevocationEntry
 }
 
-func (rl RevocationList) Size() int {
-	sum := rl.Sizes().Size()
-
-	return sum
+type RevocationEntry struct {
+	Version      uint64
+	Period       *primitives.BigInt
+	Accumulators []Accumulator
 }
 
-func (rl RevocationList) Sizes() RevocationListSize {
-	result := RevocationListSize{}
-	for _, r := range rl {
-		result = append(result, len(r.Nyms))
+type RevocationListSize [2]int
+
+func revocationBounds(nyms []*primitives.BigInt) []*primitives.BigInt {
+	bounds := make([]*primitives.BigInt, len(nyms)+2)
+	bounds[0] = primitives.NewBigInt(0)
+	copy(bounds[1:], nyms)
+	bounds[len(bounds)-1] = &primitives.BigInt{Int: *new(big.Int).Sub(snark.EcCurve.ScalarField(), big.NewInt(1))}
+	return bounds
+}
+
+func (entry RevocationEntry) canReuse(nyms []*primitives.BigInt, publicKey signature.PublicKey) (bool, error) {
+	const size = core.AccumulatorGroupSize
+	if len(entry.Accumulators) != len(nyms)/(size-1)+1 {
+		return false, nil
 	}
-
-	return result
-}
-
-type RevocationListSize []int
-
-func (rl RevocationListSize) Size() int {
-	sum := 0
-	for _, r := range rl {
-		sum += r
+	bounds := revocationBounds(nyms)
+	for i, accumulator := range entry.Accumulators {
+		start := i * (size - 1)
+		expected := bounds[start:min(start+size, len(bounds))]
+		if !slices.EqualFunc(accumulator.Nyms, expected, func(a, b *primitives.BigInt) bool {
+			return a != nil && b != nil && a.Cmp(&b.Int) == 0
+		}) {
+			return false, nil
+		}
 	}
-
-	return sum
+	message, err := entry.Accumulators[0].message(entry.Period, entry.Version)
+	if err != nil {
+		return false, err
+	}
+	valid, err := publicKey.Verify(entry.Accumulators[0].Signature, message, snark.NewCommitHash())
+	return err == nil && valid, nil
 }
 
-var InitBigInt = ZeroInitBigInt
-var ZeroInitBigInt = func() *primitives.BigInt { return primitives.NewBigInt(0) }
 var MimcInitBigInt = func() *primitives.BigInt {
 	n, err := snark.CommitHash(big.NewInt(202506252))
 	if err != nil {
@@ -51,138 +63,32 @@ var MimcInitBigInt = func() *primitives.BigInt {
 	return &primitives.BigInt{*n}
 }
 
-func MakeUniformRLSize(periodNumber, nymsNumberPerPeriod int) RevocationListSize {
-	rlSize := []int{}
-	for range periodNumber {
-		rlSize = append(rlSize, nymsNumberPerPeriod)
-	}
-
-	return rlSize
-}
-
-func MakeLinearRLSize(periodNumber, max, min int) RevocationListSize {
-	a := float64(max-min) / float64(periodNumber)
-
-	rlSize := []int{}
-	for i := range periodNumber {
-		v := float64(i)*a + float64(min)
-		if v < 1 {
-			v = 1
-		}
-
-		rlSize = append(rlSize, int(v))
-	}
-
-	return rlSize
-}
-
-func MakeGaussianRLSize(periodNumber, nymNum int, sigma float64) RevocationListSize {
-	u := float64(periodNumber) - 1
-
-	var gaussianFunc = func(x float64) float64 {
-		exp1 := (x - u)
-		exp1 *= exp1
-		exp2 := 2 * math.Pow(sigma, 2)
-		exp := -1 * exp1 / exp2
-
-		area := math.Sqrt(2*math.Pi) * sigma
-		result := math.Exp(exp) / area
-
-		return result
-	}
-
-	rlSize := []int{}
-	for i := range periodNumber {
-		v := gaussianFunc(float64(i)) * 2 * float64(nymNum)
-		if v < 1 {
-			v = 1
-		}
-		rlSize = append(rlSize, int(v))
-	}
-
-	return rlSize
-}
-
-func MakeUniformRLSizeFromTotal(periodSize, nymNum int) RevocationListSize {
-	if periodSize > nymNum {
-		log.Fatalf("wrong period size and nym num: %v(period) > %v(nym)\n", periodSize, nymNum)
-	}
-	nymNumPerPeriod := nymNum / periodSize
-
-	rlSize := MakeUniformRLSize(periodSize, nymNumPerPeriod)
-
-	for i := range nymNum - rlSize.Size() {
-		rlSize[i] += 1
-	}
-
-	return rlSize
-}
-
-func MakeProportionalRLSizeFromTotal(periodSize, nymNum int) RevocationListSize {
-	max := nymNum * 2 / periodSize
-
-	rlSize := MakeLinearRLSize(periodSize, max, 1)
-	rlSize = AjustRLSize(rlSize, nymNum)
-
-	return rlSize
-}
-
-func MakeGaussianRLSizeFromTotal(periodSize, nymNum int, sd float64) RevocationListSize {
-	rlSize := MakeGaussianRLSize(periodSize, nymNum, sd)
-	rlSize = AjustRLSize(rlSize, nymNum)
-
-	return rlSize
-}
-
-func AjustRLSize(rlSize RevocationListSize, nymNum int) RevocationListSize {
-	sum := 0
-	for _, r := range rlSize {
-		sum += r
-	}
-
-	diff := sum - nymNum
-
-	for {
-		oneCount := 0
-		for i, r := range rlSize {
-			if diff == 0 {
-				return rlSize
-			}
-
-			if r == 1 {
-				oneCount++
-			} else if diff > 0 {
-				rlSize[i]--
-				diff--
-			} else {
-				rlSize[i]++
-				diff++
-			}
-		}
-		if oneCount == len(rlSize) {
-			panic("at least one element in rlSize is non-one")
-		}
-	}
-}
-
-func EmptyRevocationList(rlSize RevocationListSize) RevocationList {
-	rl := RevocationList{}
-
-	for _, nymPerPeriod := range rlSize {
-		nyms := []*primitives.BigInt{}
-
-		for range nymPerPeriod {
-			n := InitBigInt()
-			nyms = append(nyms, n)
-		}
-
-		// Period is encoded in 64 bits in the circuit; default to 0 for empty entries.
-		n := primitives.NewBigInt(0)
-		rl = append(rl, RevokedNymsPerPeriod{
-			Nyms:   nyms,
-			Period: n,
-		})
+func EmptyRevocationList() RevocationList {
+	rl := RevocationList{Entries: make([]RevocationEntry, core.MaxPeriod)}
+	for i := range rl.Entries {
+		rl.Entries[i].Period = primitives.NewBigInt(20000101 + int64(i))
 	}
 
 	return rl
+}
+
+func (gsk *GroupSecretKey) GenerateRLFromNyms(previous RevocationList, nyms map[int64][]*primitives.BigInt, version uint64) (RevocationList, error) {
+	oldEntries := make(map[int64]RevocationEntry, len(previous.Entries))
+	for _, entry := range previous.Entries {
+		oldEntries[entry.Period.Int64()] = entry
+	}
+	periods := slices.Sorted(maps.Keys(nyms))
+	rl := RevocationList{Entries: make([]RevocationEntry, len(periods))}
+	sortedNyms := make([][]*primitives.BigInt, len(periods))
+	for i, period := range periods {
+		entry, ok := oldEntries[period]
+		if !ok {
+			entry = RevocationEntry{Period: primitives.NewBigInt(period)}
+		}
+		rl.Entries[i] = entry
+		sortedNyms[i] = slices.Clone(nyms[period])
+		slices.SortFunc(sortedNyms[i], func(a, b *primitives.BigInt) int { return a.Cmp(&b.Int) })
+		sortedNyms[i] = slices.CompactFunc(sortedNyms[i], func(a, b *primitives.BigInt) bool { return a.Cmp(&b.Int) == 0 })
+	}
+	return gsk.GenerateRL(rl, sortedNyms, version)
 }

@@ -1,6 +1,7 @@
 package witness
 
 const (
-	PUBLIC_KEY = iota + 1
-	ONE_TIME_TICKET
+	// Negative field tags keep keys and tickets separate from session counters.
+	PUBLIC_KEY      = -1
+	ONE_TIME_TICKET = -2
 )

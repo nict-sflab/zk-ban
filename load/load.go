@@ -69,7 +69,12 @@ func LoadUserKey(name, protocol string) (*snark.SnarkProver, error) {
 		return nil, err
 	}
 
+	vk, err := LoadGroupManagerKey(name, protocol)
+	if err != nil {
+		return nil, err
+	}
 	prover := snark.SnarkProver{
+		VerifyKey:        *vk,
 		ConstraintSystem: cs,
 		ProveKey:         key,
 	}
@@ -131,7 +136,7 @@ func LoadGroupManagerMetadata(name string) (*witness.RevocationListSize, error) 
 }
 
 func LoadGroupManagerUpdateKey(name string) (*snark.SizedSnarkVerifier, error) {
-	key, err := LoadGroupManagerKey(name, "update")
+	key, err := LoadBasicGroupManagerKey("update")
 	if err != nil {
 		return nil, err
 	}
@@ -140,11 +145,16 @@ func LoadGroupManagerUpdateKey(name string) (*snark.SizedSnarkVerifier, error) {
 	if err != nil {
 		return nil, err
 	}
+	syncKey, err := LoadGroupManagerKey(name, "sync")
+	if err != nil {
+		return nil, err
+	}
 
 	verifier := snark.SizedSnarkVerifier{
-		VerifyKey: key,
-		RLSize:    *metadata,
-		Name:      name,
+		VerifyKey:     key,
+		SyncVerifyKey: syncKey,
+		RLSize:        *metadata,
+		Name:          name,
 	}
 
 	return &verifier, nil

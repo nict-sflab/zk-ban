@@ -25,7 +25,9 @@ type OneTimeTicket struct {
 }
 
 func (usk *UserSecretKey) PseudoRandom(period int64, name int64) (*primitives.BigInt, error) {
-	hash, err := snark.CommitHash(big.NewInt(name), big.NewInt(period), &usk.Number.Int)
+	// Encode negative domain tags as field elements, matching the circuit.
+	tag := new(big.Int).Mod(big.NewInt(name), snark.EcCurve.ScalarField())
+	hash, err := snark.CommitHash(big.NewInt(period), tag, &usk.Number.Int)
 
 	if err != nil {
 		return nil, err

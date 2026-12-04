@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/akakou/zk-ban/circuit"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/precomputes"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
@@ -88,11 +89,17 @@ func DumpBasicKeys(dumpKey DumpKeys) {
 		log.Fatalf("init sign snark: %v", err)
 	}
 
+	updateParams, err := snark.InitSNARK(&precomputes.UpdateCircuit{})
+	if err != nil {
+		log.Fatalf("init update snark: %v", err)
+	}
+
 	dumpKey("", "join", joinParams)
 	dumpKey("", "sign", signParams)
+	dumpKey("", "update", updateParams)
 }
 
-func DumpMetadata(name string, rlSize witness.RevocationListSize) {
+func DumpMetadata(name string) {
 	verifierMetaFileName := FileName(name, "update", MetaFileNameFormat, nil)
 	metadataFile, err := os.Create(verifierMetaFileName)
 	if err != nil {
@@ -100,7 +107,7 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 	}
 	defer metadataFile.Close()
 
-	v, err := json.Marshal(rlSize)
+	v, err := json.Marshal(witness.RevocationListSize{core.MaxPeriod, core.MaxSession})
 	if err != nil {
 		fmt.Printf("failed to marshal rl size")
 	}
@@ -111,18 +118,14 @@ func DumpMetadata(name string, rlSize witness.RevocationListSize) {
 	}
 }
 
-func DumpUpdateKeys(name string, rlSize witness.RevocationListSize, dumpKeys DumpKeys) {
-	rl := witness.EmptyRevocationList(rlSize)
-	params, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		UpdateCircuit: circuit.UpdateCircuit{
-			RevocationList: circuit.NewRevocationListAssigned(rl),
-		},
-	})
-
+func DumpSyncKeys(name string, gpk *witness.GroupPublicKey, dumpKeys DumpKeys) {
+	params, err := snark.InitSNARK(circuit.NewSyncCircuit(gpk))
 	if err != nil {
-		log.Fatalf("write vk metadata: %v", err)
+		log.Fatalf("init sync snark: %v", err)
 	}
-
-	dumpKeys(name, "update", params)
-	DumpMetadata(name, rlSize)
+	dumpKeys(name, "sync", params)
+	keyFileName := FileName(name, "sync", CircuitFileNameFormat, nil) + ".gpk"
+	if err := os.WriteFile(keyFileName, append([]byte{circuit.SyncCircuitVersion}, gpk.Bytes()...), 0o644); err != nil {
+		log.Fatalf("write sync group public key: %v", err)
+	}
 }

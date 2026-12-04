@@ -1,19 +1,22 @@
 package zkban
 
 import (
+	"linkg16"
+
 	"github.com/akakou/zk-ban/circuit"
 	"github.com/akakou/zk-ban/snark"
 	zkbanw "github.com/akakou/zk-ban/witness"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/consensys/gnark/backend/groth16"
 )
 
 type UpdateRequest struct {
 	PublicKey    *zkbanw.UserPublicKey
 	UpdateTicket *zkbanw.OneTimeTicket
-	Proof        groth16.Proof
+	Proof        *linkg16.Proof
 }
 
-func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver) (*UpdateRequest, error) {
+func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, gpk *zkbanw.GroupPublicKey, prover *snark.SnarkProver, syncProofs []*SyncProof, syncKey *snark.SyncVerifyingKey) (*UpdateRequest, error) {
 	ticket, err := signer.UserSecretKey.OneTimeTicket(signer.Period)
 	if err != nil {
 		return nil, err
@@ -24,7 +27,7 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 		return nil, err
 	}
 
-	wit, err := circuit.NewUpdateCircuitWitness(nextPeriod, nextPublicKey, ticket, signer, rl, gpk)
+	wit, err := circuit.NewUpdateCircuitWitness(nextPeriod, nextPublicKey, ticket, signer, gpk)
 	if err != nil {
 		return nil, err
 	}
@@ -34,8 +37,16 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 		return nil, err
 	}
 
+	public, err := wit.Public()
+	if err != nil {
+		return nil, err
+	}
+	linked, err := proveLinked(proof, public, signer.UserSecretKey, prover.VerifyKey, syncProofs, syncKey)
+	if err != nil {
+		return nil, err
+	}
 	updateReq := UpdateRequest{
-		Proof:        proof,
+		Proof:        linked,
 		PublicKey:    nextPublicKey,
 		UpdateTicket: ticket,
 	}
@@ -43,12 +54,15 @@ func RequestUpdate(nextPeriod int64, signer *zkbanw.Signer, rl zkbanw.Revocation
 	return &updateReq, nil
 }
 
-func (request *UpdateRequest) Verify(nextPeriod int64, lastPeriod int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey) error {
-	pubWit, err := circuit.NewPublicUpdateCircuitWitness(nextPeriod, request.PublicKey, request.UpdateTicket, lastPeriod, rl, gpk)
+func (request *UpdateRequest) Verify(nextPeriod int64, lastPeriod int64, rl zkbanw.RevocationList, gpk *zkbanw.GroupPublicKey, verifyKey groth16.VerifyingKey, syncVerifyKey *snark.SyncVerifyingKey) error {
+	pubWit, err := circuit.NewPublicUpdateCircuitWitness(nextPeriod, request.PublicKey, request.UpdateTicket, lastPeriod, gpk)
 	if err != nil {
 		return err
 	}
 
-	err = groth16.Verify(request.Proof, verifyKey, pubWit)
-	return err
+	prepared, err := SyncPrepare(rl, syncVerifyKey)
+	if err != nil {
+		return err
+	}
+	return prepared.VerifyLinked(request.Proof, pubWit.Vector().(fr.Vector)[1:], verifyKey)
 }

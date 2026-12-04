@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/akakou/zk-ban/circuit"
-	"github.com/akakou/zk-ban/precomputes"
+	"github.com/akakou/zk-ban/core"
 	"github.com/akakou/zk-ban/snark"
 	"github.com/akakou/zk-ban/witness"
 	"github.com/consensys/gnark/frontend"
@@ -22,6 +22,7 @@ func Prepare[T frontend.Circuit](c T) ([]byte, []byte, error) {
 	}
 
 	prover := snark.SnarkProver{
+		VerifyKey:        cc.VerifyKey,
 		ConstraintSystem: cc.ConstraintSystem,
 		ProveKey:         cc.ProveKey,
 	}
@@ -42,21 +43,19 @@ func SignCircuit() ([]byte, []byte, error) {
 	return Prepare(&circuit.SignCircuit{})
 }
 
-func MakeUpdateCircuit(rlSize witness.RevocationListSize) ([]byte, []byte, error) {
-	rl := witness.EmptyRevocationList(rlSize)
+func MakeUpdateCircuit() ([]byte, []byte, error) {
+	return Prepare(&circuit.UpdateCircuit{})
+}
 
-	cc, err := snark.InitSNARK(&precomputes.UpdateCircuit{
-		UpdateCircuit: circuit.UpdateCircuit{
-			RevocationList: circuit.NewRevocationListAssigned(rl),
-		},
-	})
+func MakeSyncCircuit(gpk *witness.GroupPublicKey) ([]byte, []byte, error) {
+	cc, err := snark.InitSNARK(circuit.NewSyncCircuit(gpk))
 	if err != nil {
 		return nil, nil, err
 	}
 
 	verifier := snark.SizedSnarkVerifier{
 		VerifyKey: &cc.VerifyKey,
-		RLSize:    rlSize,
+		RLSize:    [2]int{core.MaxPeriod, core.MaxSession},
 	}
 
 	verifierBuf, err := json.Marshal(&verifier)
@@ -65,6 +64,7 @@ func MakeUpdateCircuit(rlSize witness.RevocationListSize) ([]byte, []byte, error
 	}
 
 	prover := snark.SnarkProver{
+		VerifyKey:        cc.VerifyKey,
 		ConstraintSystem: cc.ConstraintSystem,
 		ProveKey:         cc.ProveKey,
 	}

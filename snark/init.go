@@ -1,7 +1,10 @@
 package snark
 
 import (
-	"github.com/consensys/gnark/backend/groth16"
+	"errors"
+	"linkg16"
+
+	constraintbls "github.com/consensys/gnark/constraint/bls12-381"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 )
@@ -13,7 +16,11 @@ func InitSNARK[T frontend.Circuit](w T) (*SnarkParams, error) {
 		return nil, err
 	}
 
-	pk, vk, err := groth16.Setup(ccs)
+	bls, ok := ccs.(*constraintbls.R1CS)
+	if !ok {
+		return nil, errors.New("LinkG16 requires BLS12-381")
+	}
+	pk, vk, err := linkg16.Setup(bls)
 
 	if err != nil {
 		return nil, err
